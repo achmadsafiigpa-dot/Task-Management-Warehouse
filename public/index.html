@@ -221,6 +221,9 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-b
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;box-shadow:var(--shadow);font-weight:500;max-width:92vw}
 @media print{aside.side,header.top,.bnav,.toolbar,.fab{display:none}.mainwrap{margin-left:0}body{background:#fff}}
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 </head>
 <body>
 <div id="root"></div>
@@ -232,10 +235,14 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-b
    Kosongkan apiKey = Mode DEMO (data tersimpan di browser).
    ============================================================ */
 const FIREBASE_CONFIG = {
+  // Isi dari Firebase Console → Project settings → Your apps (Web).
+  // Kosongkan apiKey/databaseURL = mode DEMO (data hanya di browser).
   apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: ""
+  authDomain: "task-management-warehouse-fc150.firebaseapp.com",
+  projectId: "task-management-warehouse-fc150",
+  appId: "",
+  databaseURL: "",   // contoh: https://task-management-warehouse-fc150-default-rtdb.asia-southeast1.firebasedatabase.app
+  dbPath: "wms_task_mgr"
 };
 
 const EMAIL_CONFIG = {
@@ -427,8 +434,50 @@ function loadState() {
   };
 }
 
+let _cloudRef = null, _cloudReady = false, _applyingRemote = false;
+let _dirty = false, _inFlight = 0, _saveTimer = null;
+
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (!_cloudRef || !_cloudReady || _applyingRemote) return;
+  _dirty = true;
+  clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(pushToCloud, 300);
+}
+
+function pushToCloud() {
+  if (!_cloudRef) return;
+  _dirty = false;
+  _inFlight++;
+  _cloudRef.set(JSON.stringify(state))
+    .catch(e => { console.error("Gagal simpan ke cloud:", e); toast("Gagal menyimpan ke cloud. Periksa koneksi."); })
+    .finally(() => { _inFlight--; });
+}
+
+function startCloudSync() {
+  if (!window.FIREBASE_CONFIG || !FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) return; // mode demo
+  if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  _cloudRef = firebase.database().ref(FIREBASE_CONFIG.dbPath);
+  firebase.auth().signInAnonymously().then(() => {
+    _cloudRef.on("value", snap => {
+      const remote = snap.val();
+      if (remote === null) { // pertama kali: unggah data lokal ke cloud
+        _cloudReady = true;
+        pushToCloud();
+        return;
+      }
+      _cloudReady = true;
+      if (_dirty || _inFlight > 0 || remote === localStorage.getItem(STORAGE_KEY)) return;
+      _applyingRemote = true;
+      try {
+        localStorage.setItem(STORAGE_KEY, remote);
+        state = loadState();
+      } finally {
+        _applyingRemote = false;
+      }
+      render();
+    });
+  }).catch(e => console.error("Login anonim gagal:", e));
 }
 
 function loadSession() {
@@ -1208,7 +1257,7 @@ function renderPlanAndSchedule(tasks) {
   for (let i = 0; i < daysCount; i++) {
     const d = new Date(startDate);
     d.setDate(startDate.getDate() + i);
-    const iso = d.toISOString().slice(0, 10);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const dow = d.getDay();
     days.push({
       iso,
@@ -1642,6 +1691,7 @@ function bindNotifEvents() {
   document.getElementById("btnSaveEmailCfg").onclick = () => {
     EMAIL_CONFIG.nearDueDays = Math.max(1, parseInt(document.getElementById("cfgNearDays").value, 10) || 2);
     EMAIL_CONFIG.webhookUrl = document.getElementById("cfgWebhook").value.trim();
+    localStorage.setItem("cw_email_cfg", JSON.stringify({ nearDueDays: EMAIL_CONFIG.nearDueDays, webhookUrl: EMAIL_CONFIG.webhookUrl }));
     toast("Pengaturan email diperbarui.");
     render();
   };
@@ -1974,6 +2024,8 @@ render = function () {
   else if (view === "notif") bindNotifEvents();
 };
 
+try { Object.assign(EMAIL_CONFIG, JSON.parse(localStorage.getItem("cw_email_cfg") || "{}")); } catch (e) {}
+startCloudSync();
 scanNearDueEmails(true);
 render();
 </script>
