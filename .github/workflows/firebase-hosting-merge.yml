@@ -1,5 +1,4 @@
 # Deploy otomatis ke Firebase Hosting setiap push ke branch main.
-# Butuh secret GitHub: FIREBASE_SERVICE_ACCOUNT (lihat README, bagian "Deploy otomatis").
 name: Deploy ke Firebase Hosting
 on:
   push:
@@ -14,4 +13,4 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
-          projectId: GANTI-DENGAN-PROJECT-ID-FIREBASE-ANDA
+          projectId: task-management-warehouse-fc150
