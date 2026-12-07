@@ -393,7 +393,9 @@ const STORAGE_KEY = "cw_task_mgr_v2";
 const SESSION_KEY = "cw_task_session_v2";
 
 let state = loadState();
-let currentUser = loadSession();
+let currentUser = null;
+let _fbReady = false, _authReady = false, _fbUser = null;
+let _cloudLoaded = false, _dbAttached = false, _loginError = "";
 let view = "dash";
 let adminViewAll = true;
 let filters = {
@@ -455,19 +457,38 @@ function pushToCloud() {
 }
 
 function startCloudSync() {
-  if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) return; // mode demo
+  if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) {
+    _authReady = true;
+    _fbReady = false;
+    render();
+    return;
+  }
+  _fbReady = true;
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   _cloudRef = firebase.database().ref(FIREBASE_CONFIG.dbPath);
-  firebase.auth().signInAnonymously().then(() => {
-    _cloudRef.on("value", snap => {
-      const remote = snap.val();
-      if (remote === null) { // pertama kali: unggah data lokal ke cloud
-        _cloudReady = true;
-        pushToCloud();
-        return;
-      }
-      _cloudReady = true;
-      if (_dirty || _inFlight > 0 || remote === localStorage.getItem(STORAGE_KEY)) return;
+
+  firebase.auth().onAuthStateChanged(fbUser => {
+    _fbUser = fbUser;
+    _authReady = true;
+    if (fbUser) {
+      attachDb();
+    } else {
+      detachDb();
+      currentUser = null;
+    }
+    resolveCurrentUser();
+  });
+}
+
+function attachDb() {
+  if (_dbAttached) return;
+  _dbAttached = true;
+  _cloudRef.on("value", snap => {
+    const remote = snap.val();
+    _cloudReady = true;
+    if (remote === null) {
+      pushToCloud(); // pertama kali: unggah data lokal ke cloud
+    } else if (!(_dirty || _inFlight > 0 || remote === localStorage.getItem(STORAGE_KEY))) {
       _applyingRemote = true;
       try {
         localStorage.setItem(STORAGE_KEY, remote);
@@ -475,32 +496,53 @@ function startCloudSync() {
       } finally {
         _applyingRemote = false;
       }
-      render();
-    });
-  }).catch(e => console.error("Login anonim gagal:", e));
+    }
+    _cloudLoaded = true;
+    resolveCurrentUser();
+  }, err => {
+    console.error("Akses database ditolak:", err);
+    _loginError = "Akun ini tidak punya izin mengakses data. Hubungi admin.";
+    detachDb();
+    firebase.auth().signOut();
+  });
 }
 
-function loadSession() {
-  try {
-    const id = localStorage.getItem(SESSION_KEY);
-    if (!id) return null;
-    return state.users.find(u => u.id === id) || null;
-  } catch (e) {
-    return null;
-  }
+function detachDb() {
+  if (_cloudRef && _dbAttached) _cloudRef.off();
+  _dbAttached = false;
+  _cloudLoaded = false;
 }
 
-function setSession(user) {
-  currentUser = user;
-  if (user) {
-    localStorage.setItem(SESSION_KEY, user.id);
-    adminViewAll = user.role === "admin";
-    filters.picId = "";
-    filters.onlyMine = false;
-  } else {
-    localStorage.removeItem(SESSION_KEY);
+function resolveCurrentUser() {
+  if (!_authReady) { render(); return; }
+  if (!_fbUser) { currentUser = null; render(); return; }
+  if (!_cloudLoaded) { render(); return; } // tunggu data dari cloud
+  const email = (_fbUser.email || "").toLowerCase();
+  const found = state.users.find(u => (u.email || "").toLowerCase() === email);
+  if (!found) {
+    _loginError = "Email " + email + " belum terdaftar di menu Tim & Jabatan. Hubungi admin.";
+    currentUser = null;
+    firebase.auth().signOut();
+    return;
   }
+  _loginError = "";
+  currentUser = found;
+  adminViewAll = found.role === "admin";
   render();
+}
+
+function loginMsg(code) {
+  const map = {
+    "auth/invalid-email": "Format email tidak valid.",
+    "auth/missing-password": "Password belum diisi.",
+    "auth/too-many-requests": "Terlalu banyak percobaan. Coba lagi beberapa menit.",
+    "auth/network-request-failed": "Tidak bisa terhubung. Periksa koneksi internet.",
+    "auth/invalid-credential": "Email atau password salah.",
+    "auth/user-not-found": "Email atau password salah.",
+    "auth/wrong-password": "Email atau password salah.",
+    "auth/user-disabled": "Akun ini dinonaktifkan. Hubungi admin."
+  };
+  return map[code] || ("Gagal masuk (" + code + ")");
 }
 
 function todayStr() {
@@ -663,6 +705,7 @@ function visibleTasks() {
    RENDER LOGIN
    ============================================================ */
 function renderLogin() {
+  const loading = !_authReady || (_fbUser && !_cloudLoaded);
   document.getElementById("root").innerHTML = `
     <div class="login">
       <div class="card box">
@@ -673,34 +716,61 @@ function renderLogin() {
           <div>Task Central Warehouse<small>Operasional & Monitoring</small></div>
         </div>
         <h1>Masuk ke Akun</h1>
-        <p>Setiap akun menampilkan pekerjaan miliknya sendiri sesuai hak akses.</p>
-        <div class="demo">
-          <b>Mode Demo:</b> Pilih akun di bawah untuk masuk langsung. Akun Admin (Achmad Safi'i, Fachrul Irawan, Rickie B. Saputra) bisa memantau semua atau pekerjaan sendiri; akun lain hanya melihat pekerjaan miliknya sendiri.
-        </div>
+        <p>Gunakan email dan password yang diberikan admin.</p>
+        ${!_fbReady
+          ? `<div class="err">Konfigurasi Firebase belum diisi di index.html.</div>`
+          : loading
+            ? `<div class="demo">Memuat data…</div>`
+            : `
         <form id="loginForm" class="f" style="grid-template-columns:1fr">
           <div>
-            <label class="fl">Pilih Akun</label>
-            <select id="loginUser" required>
-              <option value="">-- Pilih Pegawai --</option>
-              ${state.users.map(u => `<option value="${esc(u.id)}">${esc(u.name)} — ${esc(u.jabatan)} (${esc(u.area)})</option>`).join("")}
-            </select>
+            <label class="fl">Email</label>
+            <input type="email" id="loginEmail" required autocomplete="username">
+          </div>
+          <div>
+            <label class="fl">Password</label>
+            <input type="password" id="loginPass" required autocomplete="current-password">
           </div>
           <button type="submit" class="btn pri" style="justify-content:center;padding:10px 16px">Masuk</button>
-        </form>
-        <div id="loginErr" class="err"></div>
+          <button type="button" class="btn" id="btnReset" style="justify-content:center">Lupa password?</button>
+        </form>`}
+        <div class="err">${esc(_loginError)}</div>
+        <div id="loginInfo" class="small" style="margin-top:8px"></div>
       </div>
     </div>
   `;
 
-  document.getElementById("loginForm").onsubmit = (e) => {
+  const form = document.getElementById("loginForm");
+  if (!form) return;
+
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const id = document.getElementById("loginUser").value;
-    const found = state.users.find(u => u.id === id);
-    if (!found) {
-      document.getElementById("loginErr").textContent = "Silakan pilih akun terlebih dahulu.";
+    const email = document.getElementById("loginEmail").value.trim();
+    const pass = document.getElementById("loginPass").value;
+    _loginError = "";
+    try {
+      await firebase.auth().signInWithEmailAndPassword(email, pass);
+    } catch (err) {
+      _loginError = loginMsg(err.code);
+      renderLogin();
+    }
+  };
+
+  document.getElementById("btnReset").onclick = async () => {
+    const email = document.getElementById("loginEmail").value.trim();
+    if (!email) {
+      _loginError = "Isi email terlebih dahulu.";
+      renderLogin();
       return;
     }
-    setSession(found);
+    try {
+      await firebase.auth().sendPasswordResetEmail(email);
+      _loginError = "";
+      document.getElementById("loginInfo").textContent = "Link reset password sudah dikirim ke email tersebut (jika terdaftar).";
+    } catch (err) {
+      _loginError = loginMsg(err.code);
+      renderLogin();
+    }
   };
 }
 
@@ -859,7 +929,7 @@ function bindLayoutEvents() {
     };
   }
 
-  document.getElementById("btnLogout").onclick = () => setSession(null);
+  document.getElementById("btnLogout").onclick = () => { if (_fbReady) firebase.auth().signOut(); };
   document.getElementById("btnNewFab").onclick = () => openTaskEditor(null);
 }
 
