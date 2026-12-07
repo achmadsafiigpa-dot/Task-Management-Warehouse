@@ -455,7 +455,7 @@ function pushToCloud() {
 }
 
 function startCloudSync() {
-  if (!window.FIREBASE_CONFIG || !FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) return; // mode demo
+  if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.databaseURL) return; // mode demo
   if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
   _cloudRef = firebase.database().ref(FIREBASE_CONFIG.dbPath);
   firebase.auth().signInAnonymously().then(() => {

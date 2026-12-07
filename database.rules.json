@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "wms_task_mgr": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
+  }
+}
