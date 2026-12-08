@@ -513,12 +513,21 @@ function detachDb() {
   _cloudLoaded = false;
 }
 
+// Admin pertama (bootstrap): email ini boleh masuk walau belum ada di Tim & Jabatan.
+// Setelah login pertama, akun ini otomatis tersimpan di Tim & Jabatan. Hapus setelah selesai.
+const ADMIN_BOOTSTRAP_EMAILS = ["aidhilfitrahrgpa@gmail.com"];
+
 function resolveCurrentUser() {
   if (!_authReady) { render(); return; }
   if (!_fbUser) { currentUser = null; render(); return; }
   if (!_cloudLoaded) { render(); return; } // tunggu data dari cloud
   const email = (_fbUser.email || "").toLowerCase();
-  const found = state.users.find(u => (u.email || "").toLowerCase() === email);
+  let found = state.users.find(u => (u.email || "").toLowerCase() === email);
+  if (!found && ADMIN_BOOTSTRAP_EMAILS.map(e => e.toLowerCase()).includes(email)) {
+    found = { id: "admin-" + email.replace(/[^a-z0-9]+/g, "-"), name: "Administrator", area: "Central Warehouse", jabatan: "Askep Central Warehouse", role: "admin", email };
+    state.users.push(found);
+    saveState();
+  }
   if (!found) {
     _loginError = "Email " + email + " belum terdaftar di menu Tim & Jabatan. Hubungi admin.";
     currentUser = null;
