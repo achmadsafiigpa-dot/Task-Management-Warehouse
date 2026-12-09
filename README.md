@@ -42,3 +42,14 @@ Jalankan `firebase init hosting:github` di folder ini; perintah itu membuat secr
 Artinya, setelah dideploy, tiap korlap/mandor akan melihat data demo di browsernya sendiri, bukan data bersama.
 Untuk pemakaian nyata dengan akses per korlap/mandor, langkah berikutnya adalah menyambungkan aplikasi ke
 Firebase Authentication + Firestore (beserta `firestore.rules` yang membatasi akses per PIC).
+
+## Perubahan terbaru
+- **Rekap Task** (menu "Rekap Task") dan **Detail Task** (menu "Detail Task"): klik baris di rekap untuk membuka rincian tahapan task tersebut.
+- Menu samping tidak lagi menampilkan "Area Operasional" (filter Area tetap ada di Rekap Task).
+- **Approval**: admin dapat menyetujui/menolak per task atau banyak sekaligus (centang baris). Status tersimpan beserta nama dan waktu.
+- **Cetak**: Rekap Task dan Detail Task (A4 landscape, kolom tanda tangan). Jika ada baris dicentang, hanya itu yang dicetak.
+- **Unduh Excel**: Rekap Task dan Detail Task.
+- **Reminder WhatsApp**: menu "Reminder WA" mengirim daftar pekerjaan outstanding ke nomor WA tiap PIC. Isi nomor WA di menu *Tim & Jabatan*.
+  - Tanpa webhook: tombol "Buka WhatsApp" membuka chat dengan pesan siap kirim (kirim manual).
+  - Dengan webhook (Apps Script / Cloud Function / gateway WA): tombol "Kirim ke Semua PIC" mem-POST `{type, to, name, count, message}`.
+  - Opsi "kirim otomatis 1x/hari" berjalan saat admin membuka aplikasi. Untuk pengiriman terjadwal tanpa membuka aplikasi, perlu Cloud Function terjadwal.
