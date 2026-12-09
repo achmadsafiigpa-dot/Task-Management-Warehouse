@@ -43,13 +43,8 @@ nav.snav button{background:none;border:0;padding:10px 14px;border-radius:10px;cu
 nav.snav button:hover{background:var(--sidebar-hover);color:#fff}
 nav.snav button.on{background:var(--accent);color:#fff;box-shadow:0 4px 14px rgba(37,99,235,.35)}
 
-.side-areas{margin-top:20px;padding:0 10px;flex:1;overflow-y:auto}
-.side-areas .stitle{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#64748b;font-weight:700;margin-bottom:8px}
-.side-areas .aitem{display:flex;align-items:center;gap:9px;padding:5px 6px;font-size:12.5px;color:#cbd5e1;cursor:pointer;border-radius:6px}
-.side-areas .aitem:hover{background:rgba(255,255,255,.06);color:#fff}
-.side-areas .dot{width:8px;height:8px;border-radius:50%;flex:none}
 
-.side-foot{border-top:1px solid rgba(255,255,255,.08);padding-top:14px;margin-top:10px;display:flex;align-items:center;gap:10px}
+.side-foot{border-top:1px solid rgba(255,255,255,.08);padding-top:14px;margin-top:auto;display:flex;align-items:center;gap:10px}
 .side-foot .avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
 .side-foot .uinfo{min-width:0;flex:1}
 .side-foot .uinfo b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -220,6 +215,32 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-b
 .fab{box-shadow:0 6px 18px rgba(37,99,235,.4);border-radius:999px;padding:12px 18px}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;box-shadow:var(--shadow);font-weight:500;max-width:92vw}
 @media print{aside.side,header.top,.bnav,.toolbar,.fab{display:none}.mainwrap{margin-left:0}body{background:#fff}}
+
+/* approval */
+.apv{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.apv-wait{background:#fef3c7;color:#92400e}.apv-ok{background:#dcfce7;color:#166534}.apv-no{background:#fee2e2;color:#991b1b}
+.selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--accent-soft);border:1px solid #bfdbfe;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:600}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.tbl td.ck,.tbl th.ck{width:34px;padding-right:0}
+.hdcard{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px 18px;margin-bottom:14px}
+.hdcard .k{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);font-weight:700}
+.hdcard .v{font-weight:600}
+
+/* lembar cetak */
+#printSheet{display:none}
+#printSheet h1{font-size:17px;margin:0 0 2px;letter-spacing:.02em}
+#printSheet .ps-meta{font-size:11.5px;color:#333;margin-bottom:8px}
+#printSheet table{width:100%;border-collapse:collapse;margin-top:6px}
+#printSheet th,#printSheet td{border:1px solid #333;padding:4px 6px;font-size:11px;text-align:left;vertical-align:top}
+#printSheet th{background:#e9ecec}
+#printSheet .ps-sign{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;text-align:center;font-size:11.5px}
+#printSheet .ps-sign div{border:1px solid #333;margin-left:-1px;padding:4px;min-height:84px}
+#printSheet .ps-sign small{display:block;margin-top:50px;font-weight:700}
+@media print{
+  body.printing #root,body.printing dialog,body.printing .toast{display:none!important}
+  body.printing #printSheet{display:block;color:#111;font-family:Arial,Helvetica,sans-serif}
+  body.printing{background:#fff}
+}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -245,9 +266,13 @@ const FIREBASE_CONFIG = {
   dbPath: "wms_task_mgr"
 };
 
-const EMAIL_CONFIG = {
+// Reminder WhatsApp: webhookUrl = alamat gateway/skrip yang benar-benar mengirim pesan WA
+// (mis. Google Apps Script / Cloud Function yang memanggil Fonnte, Wablas, atau WA Business API).
+// Kosong = pesan hanya disiapkan; kirim manual lewat tombol "Buka WhatsApp".
+const REMINDER_CONFIG = {
   webhookUrl: "",
-  nearDueDays: 2
+  nearDueDays: 2,
+  autoDaily: false
 };
 
 const AREAS = [
@@ -578,7 +603,7 @@ function isLate(t) {
 function isNearDue(t) {
   if (t.status === "Done") return false;
   const d = daysDiff(t.dueDate);
-  return d !== null && d >= 0 && d <= EMAIL_CONFIG.nearDueDays;
+  return d !== null && d >= 0 && d <= REMINDER_CONFIG.nearDueDays;
 }
 
 function initials(name) {
@@ -598,75 +623,101 @@ function toast(msg) {
 }
 
 /* ============================================================
-   NOTIFIKASI EMAIL (PEKERJAAN BARU/UPDATE & HAMPIR OVERDUE)
+   REMINDER WHATSAPP (LIST PEKERJAAN OUTSTANDING PER PIC)
    ============================================================ */
-async function sendEmailNotification({ type, task, customNote = "" }) {
-  const recipient = state.users.find(u => u.id === task.picId);
-  const toEmail = recipient?.email || "admin@demo.local";
-  const toName = recipient?.name || task.picName || "PIC";
-  const subject = type === "new_or_update"
-    ? `[Task #${task.no}] ${task.status === "Done" ? "Selesai" : "Update Pekerjaan"}: ${task.title}`
-    : `[Peringatan Hampir Overdue] Task #${task.no}: ${task.title} (Due: ${task.dueDate || "-"})`;
+const waNum = v => {
+  let d = String(v || "").replace(/\D/g, "");
+  if (d.startsWith("0")) d = "62" + d.slice(1);
+  else if (d.startsWith("8")) d = "62" + d;
+  return d;
+};
+const appUrl = () => location.href.split("#")[0].split("?")[0];
 
-  const body = [
-    `Halo ${toName},`,
-    type === "new_or_update"
-      ? `Ada pekerjaan baru atau pembaruan pada task #${task.no} (${task.title}).`
-      : `Pekerjaan #${task.no} (${task.title}) sudah mendekati batas waktu (Due Date: ${task.dueDate}).`,
-    `Area: ${task.area || "-"} | Status: ${task.status} | Prioritas: ${task.priority}`,
-    task.action ? `Tindakan / Follow Up: ${task.action}` : "",
-    customNote ? `Catatan: ${customNote}` : ""
-  ].filter(Boolean).join("\n");
+function outstandingOf(userId) {
+  return state.tasks
+    .filter(t => t.picId === userId && t.status !== "Done")
+    .sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+}
 
+function dueText(t) {
+  const d = daysDiff(t.dueDate);
+  if (d === null) return "tanpa due date";
+  if (d < 0) return `OVERDUE ${-d} hari`;
+  if (d === 0) return "jatuh tempo HARI INI";
+  return `${d} hari lagi`;
+}
+
+function buildReminderMessage(user) {
+  const list = outstandingOf(user.id);
+  if (!list.length) return "";
+  const late = list.filter(isLate).length;
+  const MAX = 20;
+  const parts = [
+    "*REMINDER PEKERJAAN OUTSTANDING*",
+    `Halo ${user.name}, berikut pekerjaan Anda yang belum selesai per ${todayStr()}:`,
+    ""
+  ];
+  list.slice(0, MAX).forEach((t, i) => {
+    parts.push(`${i + 1}. #${t.no} ${t.title}`);
+    parts.push(`   Status: ${t.status} | Due: ${t.dueDate || "-"} (${dueText(t)})`);
+  });
+  if (list.length > MAX) parts.push(`...dan ${list.length - MAX} pekerjaan lainnya.`);
+  parts.push("", `Total outstanding: ${list.length}${late ? ` (${late} overdue)` : ""}`);
+  parts.push("Mohon update status pekerjaan di aplikasi Task Management Warehouse.", appUrl());
+  return parts.join("\n");
+}
+
+async function sendReminder(user, source = "manual") {
+  const message = buildReminderMessage(user);
+  if (!message) return { ok: false, reason: "kosong" };
+  if (!waNum(user.phone)) return { ok: false, reason: "nohp" };
   const entry = {
     id: "n-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
     time: new Date().toLocaleString("id-ID"),
-    type,
-    taskId: task.id,
-    toName,
-    toEmail,
-    subject,
-    body,
-    status: EMAIL_CONFIG.webhookUrl ? "Sent" : "Queued (Demo)"
+    userId: user.id,
+    toName: user.name,
+    toPhone: waNum(user.phone),
+    count: outstandingOf(user.id).length,
+    source,
+    message,
+    status: "Antre (webhook belum diatur)"
   };
-
-  if (EMAIL_CONFIG.webhookUrl) {
+  if (REMINDER_CONFIG.webhookUrl) {
     try {
-      await fetch(EMAIL_CONFIG.webhookUrl, {
+      await fetch(REMINDER_CONFIG.webhookUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(entry)
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify({ type: "wa_reminder", to: entry.toPhone, name: user.name, count: entry.count, message })
       });
-      entry.status = "Sent via Webhook";
+      entry.status = "Dikirim ke webhook";
     } catch (e) {
-      entry.status = "Webhook Error (Logged)";
+      entry.status = "Webhook gagal";
     }
   }
-
   state.notifLogs.unshift(entry);
   state.notifLogs = state.notifLogs.slice(0, 120);
   saveState();
-  return entry;
+  return { ok: true, entry };
 }
 
-function scanNearDueEmails(silent = false) {
-  let count = 0;
+async function sendReminderAll(source = "manual") {
+  let sent = 0, noPhone = 0;
   const today = todayStr();
-  for (const t of state.tasks) {
-    if (isNearDue(t)) {
-      const key = `${t.id}_${today}_soon`;
-      if (!state.notifiedKeys.includes(key)) {
-        state.notifiedKeys.push(key);
-        sendEmailNotification({ type: "near_due", task: t });
-        count++;
-      }
+  for (const u of state.users) {
+    if (!outstandingOf(u.id).length) continue;
+    if (!waNum(u.phone)) { noPhone++; continue; }
+    if (source === "auto") {
+      const key = `${u.id}_${today}_wa`;
+      if (state.notifiedKeys.includes(key)) continue;
+      state.notifiedKeys.push(key);
     }
+    const r = await sendReminder(u, source);
+    if (r.ok) sent++;
   }
+  state.notifiedKeys = state.notifiedKeys.slice(-400);
   saveState();
-  if (!silent) {
-    toast(count > 0 ? `${count} notifikasi email hampir overdue diproses.` : "Tidak ada task baru yang masuk ambang hampir overdue hari ini.");
-    render();
-  }
+  return { sent, noPhone };
 }
 
 /* ============================================================
@@ -685,6 +736,7 @@ function visibleTasks() {
   if (filters.picId) list = list.filter(t => t.picId === filters.picId);
   if (filters.area) list = list.filter(t => (t.area || "Central Warehouse") === filters.area);
   if (filters.status) list = list.filter(t => t.status === filters.status);
+  if (filters.approval) list = list.filter(t => apvOf(t) === filters.approval);
   if (filters.dueMode === "late") list = list.filter(isLate);
   if (filters.dueMode === "soon") list = list.filter(isNearDue);
   if (filters.jabatan) {
@@ -797,12 +849,13 @@ function render() {
 
   const navItems = [
     { id: "dash", label: "Dashboard", icon: "grid" },
-    { id: "tasks", label: "Daftar Task", icon: "list" },
+    { id: "tasks", label: "Rekap Task", icon: "list" },
+    { id: "detail", label: "Detail Task", icon: "doc" },
     { id: "board", label: "Board", icon: "kan" },
     { id: "plan", label: "Plan & Jadwal", icon: "cal" },
     { id: "jobdesc", label: "Jobdesc Rutin", icon: "doc" },
     { id: "team", label: "Tim & Jabatan", icon: "users" },
-    { id: "notif", label: "Notif Email", icon: "mail" }
+    { id: "notif", label: "Reminder WA", icon: "mail" }
   ];
 
   const renderIcon = (name) => {
@@ -821,6 +874,7 @@ function render() {
   let bodyHtml = "";
   if (view === "dash") bodyHtml = renderDashboard(tasks);
   else if (view === "tasks") bodyHtml = renderTaskList(tasks);
+  else if (view === "detail") bodyHtml = renderDetailTask(tasks);
   else if (view === "board") bodyHtml = renderBoard(tasks);
   else if (view === "plan") bodyHtml = renderPlanAndSchedule(tasks);
   else if (view === "jobdesc") bodyHtml = renderJobdesc();
@@ -844,16 +898,6 @@ function render() {
             </button>
           `).join("")}
         </nav>
-
-        <div class="side-areas">
-          <div class="stitle">Area Operasional</div>
-          ${AREAS.map(a => `
-            <div class="aitem" data-quick-area="${esc(a)}">
-              <span class="dot" style="background:${AREA_COLORS[a] || "#2563eb"}"></span>
-              <span>${esc(a)}</span>
-            </div>
-          `).join("")}
-        </div>
 
         <div class="side-foot">
           <div class="avatar">${esc(initials(currentUser.name))}</div>
@@ -910,14 +954,6 @@ function bindLayoutEvents() {
   document.querySelectorAll("[data-nav]").forEach(btn => {
     btn.onclick = () => {
       view = btn.getAttribute("data-nav");
-      render();
-    };
-  });
-
-  document.querySelectorAll("[data-quick-area]").forEach(item => {
-    item.onclick = () => {
-      filters.area = filters.area === item.getAttribute("data-quick-area") ? "" : item.getAttribute("data-quick-area");
-      if (!["tasks", "board", "plan"].includes(view)) view = "tasks";
       render();
     };
   });
@@ -987,7 +1023,7 @@ function renderDashboard(tasks) {
         <p>${currentUser.role === "admin" && adminViewAll ? "Monitoring seluruh pekerjaan tim operasional" : `Menampilkan pekerjaan khusus milik ${esc(currentUser.name)}`}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn" id="btnScanDue">Cek Hampir Overdue & Email</button>
+        <button class="btn" id="btnScanDue">Kirim Reminder WA</button>
         <button class="btn pri" id="btnAddDash">+ Tambah Pekerjaan</button>
       </div>
     </div>
@@ -1014,7 +1050,7 @@ function renderDashboard(tasks) {
       <button class="kpi soon" data-kpi="soon">
         <div class="kpi-top">
           <div class="kpi-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
-          <div><div class="v mono">${soon}</div><div class="l">Hampir Overdue (&le;${EMAIL_CONFIG.nearDueDays}h)</div></div>
+          <div><div class="v mono">${soon}</div><div class="l">Hampir Overdue (&le;${REMINDER_CONFIG.nearDueDays}h)</div></div>
         </div>
       </button>
       <button class="kpi late" data-kpi="late">
@@ -1099,7 +1135,7 @@ function renderDashboard(tasks) {
       el.onclick = () => openTaskDetail(el.getAttribute("data-open-task"));
     });
     const scanBtn = document.getElementById("btnScanDue");
-    if (scanBtn) scanBtn.onclick = () => scanNearDueEmails(false);
+    if (scanBtn) scanBtn.onclick = () => { view = "notif"; render(); };
     const addBtn = document.getElementById("btnAddDash");
     if (addBtn) addBtn.onclick = () => openTaskEditor(null);
     const goPlan = document.getElementById("btnGoPlan");
@@ -1108,14 +1144,14 @@ function renderDashboard(tasks) {
 }
 
 /* ============================================================
-   DAFTAR TASK & DETAIL CHECKLIST
+   REKAP TASK, DETAIL TASK, APPROVAL, UNDUH & CETAK
    ============================================================ */
 function renderRemainingBadge(t) {
   if (t.status === "Done") return `<span class="rem done">Selesai</span>`;
   const d = daysDiff(t.dueDate);
   if (d === null) return `<span class="rem ok">Tanpa due date</span>`;
   if (d < 0) return `<span class="rem late">Overdue ${Math.abs(d)}h</span>`;
-  if (d <= EMAIL_CONFIG.nearDueDays) return `<span class="rem soon">Hampir overdue (${d === 0 ? "Hari ini" : d + "h lagi"})</span>`;
+  if (d <= REMINDER_CONFIG.nearDueDays) return `<span class="rem soon">Hampir overdue (${d === 0 ? "Hari ini" : d + "h lagi"})</span>`;
   return `<span class="rem ok">${d}h lagi</span>`;
 }
 
@@ -1124,15 +1160,188 @@ function renderStatusBadge(st) {
   return `<span class="badge ${cls}">${esc(st)}</span>`;
 }
 
+/* ---------- approval ---------- */
+const APV = {
+  Pending: ["Menunggu approval", "apv-wait"],
+  Approved: ["Disetujui", "apv-ok"],
+  Rejected: ["Ditolak", "apv-no"]
+};
+const apvOf = t => (t.approval && t.approval.status) || "Pending";
+const apvPill = t => {
+  const st = apvOf(t), a = APV[st];
+  const who = st !== "Pending" && t.approval.by ? `<div class="small">${esc(t.approval.by)} • ${esc(t.approval.at || "")}</div>` : "";
+  return `<span class="apv ${a[1]}">${a[0]}</span>${who}`;
+};
+let selIds = new Set();
+let selTaskId = "";
+
+function setApproval(ids, status) {
+  if (currentUser.role !== "admin") { toast("Hanya admin yang dapat meng-approve."); return; }
+  const at = new Date().toLocaleString("id-ID");
+  let n = 0;
+  for (const t of state.tasks) {
+    if (!ids.includes(t.id)) continue;
+    t.approval = status === "Pending" ? null : { status, by: currentUser.name, at };
+    t.log = t.log || [];
+    t.log.unshift({ at, by: currentUser.name, msg: status === "Approved" ? "Task disetujui" : status === "Rejected" ? "Task ditolak" : "Approval dibuka kembali" });
+    n++;
+  }
+  saveState();
+  selIds = new Set();
+  toast(`${n} task ${status === "Approved" ? "disetujui" : status === "Rejected" ? "ditolak" : "dibuka kembali"}.`);
+  render();
+}
+
+/* ---------- download (Excel) ---------- */
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+let _xlsxP = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!_xlsxP) _xlsxP = new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    sc.onload = () => window.XLSX ? res(window.XLSX) : rej(new Error("xlsx"));
+    sc.onerror = () => { _xlsxP = null; rej(new Error("xlsx")); };
+    document.head.appendChild(sc);
+  });
+  return _xlsxP;
+}
+async function exportExcel(file, sheets) {
+  sheets = sheets.map(([n, a]) => [n, a.length ? a : [{ "(kosong)": "" }]]);
+  try {
+    const X = await loadXLSX();
+    const wb = X.utils.book_new();
+    sheets.forEach(([n, a]) => {
+      const ws = X.utils.json_to_sheet(a);
+      ws["!cols"] = Object.keys(a[0]).map(k => ({ wch: Math.min(50, Math.max(k.length, ...a.slice(0, 200).map(r => String(r[k] ?? "").length)) + 2) }));
+      X.utils.book_append_sheet(wb, ws, n.slice(0, 31));
+    });
+    const out = X.write(wb, { bookType: "xlsx", type: "array" });
+    saveBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), file + ".xlsx");
+    toast("Excel diunduh.");
+  } catch (e) {
+    const html = "<html><head><meta charset=\"utf-8\"></head><body>" + sheets.map(([n, a]) => {
+      const k = Object.keys(a[0]);
+      return `<h3>${esc(n)}</h3><table border="1"><tr>${k.map(x => `<th>${esc(x)}</th>`).join("")}</tr>${a.map(r => `<tr>${k.map(x => `<td>${esc(r[x])}</td>`).join("")}</tr>`).join("")}</table>`;
+    }).join("<br>") + "</body></html>";
+    saveBlob(new Blob(["\ufeff" + html], { type: "application/vnd.ms-excel" }), file + ".xls");
+    toast("Library Excel tidak termuat; file .xls sederhana diunduh.");
+  }
+}
+function rekapRows(list) {
+  return list.map(t => {
+    const chk = t.checklist || [];
+    return {
+      "No": t.no, "Pekerjaan": t.title, "Area": t.area || "", "PIC": t.picName || "",
+      "Tgl Mulai": t.taskDate || "", "Due Date": t.dueDate || "", "Status": t.status, "Prioritas": t.priority || "",
+      "Tahapan selesai": chk.length ? `${chk.filter(c => c.done).length}/${chk.length}` : "",
+      "Tindakan / Follow Up": t.action || "",
+      "Approval": APV[apvOf(t)][0], "Oleh": t.approval?.by || "", "Waktu Approval": t.approval?.at || ""
+    };
+  });
+}
+function detailItems(list, onlyTask) {
+  const out = [];
+  list.forEach(t => {
+    const chk = t.checklist || [];
+    if (!chk.length) {
+      if (onlyTask) out.push({ t, c: null, i: 0 });
+      return;
+    }
+    chk.forEach((c, i) => out.push({ t, c, i }));
+  });
+  return out;
+}
+function detailRows(items) {
+  return items.map(({ t, c, i }) => ({
+    "No Task": t.no, "Pekerjaan": t.title, "PIC": t.picName || "", "Area": t.area || "",
+    "Due Date": t.dueDate || "", "Status Task": t.status, "Approval": APV[apvOf(t)][0],
+    "No": c ? i + 1 : "", "Tahapan": c ? c.text : "(belum ada tahapan)",
+    "Divisi Follow Up": c?.divisi || "", "Info Penting": c?.note || "", "Selesai": c ? (c.done ? "Ya" : "Belum") : ""
+  }));
+}
+
+/* ---------- cetak ---------- */
+function doPrint(html, orient = "landscape") {
+  let ps = document.getElementById("printSheet");
+  if (!ps) { ps = document.createElement("div"); ps.id = "printSheet"; document.body.appendChild(ps); }
+  ps.innerHTML = html;
+  let st = document.getElementById("pgstyle");
+  if (!st) { st = document.createElement("style"); st.id = "pgstyle"; document.head.appendChild(st); }
+  st.textContent = `@page{size:A4 ${orient};margin:10mm}`;
+  document.body.classList.add("printing");
+  const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done);
+  window.print();
+}
+function signBlock(list) {
+  const approvers = [...new Set(list.map(t => t.approval?.status === "Approved" ? t.approval.by : null).filter(Boolean))];
+  const allOk = list.length > 0 && list.every(t => apvOf(t) === "Approved");
+  return `<div class="ps-sign">
+    <div>Dibuat oleh<small>${esc(currentUser.name)}<br><span style="font-weight:400">${esc(currentUser.jabatan || "")}</span></small></div>
+    <div>Mengetahui<small>&nbsp;</small></div>
+    <div>Disetujui oleh<small>${allOk ? esc(approvers.join(", ")) : "&nbsp;"}</small></div>
+  </div>`;
+}
+function printRekap(list) {
+  const fi = [filters.area && `Area: ${filters.area}`, filters.status && `Status: ${filters.status}`, filters.approval && `Approval: ${APV[filters.approval][0]}`, filters.jabatan && `Jabatan: ${filters.jabatan}`].filter(Boolean).join(" | ");
+  doPrint(`
+    <h1>REKAP TASK WAREHOUSE</h1>
+    <div class="ps-meta">Dicetak ${esc(todayStr())} oleh ${esc(currentUser.name)} • ${list.length} pekerjaan${fi ? " • " + esc(fi) : ""}</div>
+    <table>
+      <thead><tr><th>No</th><th>Pekerjaan</th><th>Area</th><th>PIC</th><th>Tahapan</th><th>Status</th><th>Due Date</th><th>Approval</th></tr></thead>
+      <tbody>${list.map(t => {
+        const chk = t.checklist || [];
+        return `<tr><td>#${esc(t.no)}</td><td>${esc(t.title)}${t.action ? `<br><i>Follow up: ${esc(t.action)}</i>` : ""}</td><td>${esc(t.area || "")}</td><td>${esc(t.picName || "")}</td><td>${chk.length ? `${chk.filter(c => c.done).length}/${chk.length}` : "-"}</td><td>${esc(t.status)}</td><td>${esc(t.dueDate || "-")}</td><td>${APV[apvOf(t)][0]}${t.approval?.by ? `<br>${esc(t.approval.by)}` : ""}</td></tr>`;
+      }).join("")}</tbody>
+    </table>
+    ${signBlock(list)}`);
+}
+function printDetail(list, onlyTask) {
+  const items = detailItems(list, onlyTask);
+  const t0 = onlyTask ? list[0] : null;
+  doPrint(`
+    <h1>DETAIL TASK WAREHOUSE</h1>
+    <div class="ps-meta">Dicetak ${esc(todayStr())} oleh ${esc(currentUser.name)}${t0 ? ` • Task #${esc(t0.no)} • PIC: ${esc(t0.picName || "-")} • Due: ${esc(t0.dueDate || "-")} • Status: ${esc(t0.status)} • ${APV[apvOf(t0)][0]}` : ` • ${list.length} task`}</div>
+    ${t0 ? `<div style="font-weight:700;margin:4px 0">${esc(t0.title)}</div>` : ""}
+    <table>
+      <thead><tr>${t0 ? "" : "<th>Task</th>"}<th>No</th><th>Tahapan</th><th>Divisi Follow Up</th><th>Info Penting</th><th>Selesai</th></tr></thead>
+      <tbody>${items.map(({ t, c, i }) => `<tr>${t0 ? "" : `<td>#${esc(t.no)} ${esc(t.title)}<br><i>${esc(t.picName || "")}</i></td>`}<td>${c ? i + 1 : ""}</td><td>${c ? esc(c.text) : "<i>(belum ada tahapan)</i>"}</td><td>${esc(c?.divisi || "")}</td><td>${esc(c?.note || "")}</td><td>${c ? (c.done ? "Ya" : "Belum") : ""}</td></tr>`).join("") || `<tr><td colspan="6">Tidak ada data.</td></tr>`}</tbody>
+    </table>
+    ${signBlock(list)}`);
+}
+
+/* ---------- REKAP TASK ---------- */
 function renderTaskList(tasks) {
   const isAdmin = currentUser.role === "admin";
+  const ids = new Set(tasks.map(t => t.id));
+  selIds = new Set([...selIds].filter(id => ids.has(id)));
+  const allSel = tasks.length > 0 && tasks.every(t => selIds.has(t.id));
+  const actBtns = t => {
+    if (!isAdmin) return "";
+    const st = apvOf(t);
+    return st === "Pending"
+      ? `<button class="btn sm pri" data-noopen data-apv="Approved" data-id="${esc(t.id)}">Setujui</button><button class="btn sm danger" data-noopen data-apv="Rejected" data-id="${esc(t.id)}">Tolak</button>`
+      : `<button class="btn sm" data-noopen data-apv="Pending" data-id="${esc(t.id)}">Buka lagi</button>`;
+  };
   return `
     <div class="pagehead">
       <div>
-        <h2>Daftar Task</h2>
-        <p>Klik baris pekerjaan untuk membuka detail, checklist tahapan/info penting, dan follow up lintas divisi.</p>
+        <h2>Rekap Task</h2>
+        <p>Rekap seluruh pekerjaan. Klik baris untuk membuka Detail Task. ${isAdmin ? "Admin dapat menyetujui task, lalu mencetak rekap." : ""}</p>
       </div>
-      <button class="btn pri" id="btnNewTaskList">+ Task Baru</button>
+      <div class="acts">
+        <button class="btn" id="btnXlRekap">Unduh Excel</button>
+        <button class="btn" id="btnPrintRekap">Cetak${selIds.size ? ` (${selIds.size} dipilih)` : ""}</button>
+        <button class="btn pri" id="btnNewTaskList">+ Task Baru</button>
+      </div>
     </div>
 
     <div class="toolbar">
@@ -1144,6 +1353,10 @@ function renderTaskList(tasks) {
       <select id="fStatus">
         <option value="">Semua Status</option>
         ${["Not Started", "Progress", "On Hold", "Done"].map(s => `<option value="${s}" ${filters.status === s ? "selected" : ""}>${s}</option>`).join("")}
+      </select>
+      <select id="fApproval">
+        <option value="">Semua Approval</option>
+        ${Object.keys(APV).map(k => `<option value="${k}" ${filters.approval === k ? "selected" : ""}>${APV[k][0]}</option>`).join("")}
       </select>
       <select id="fJabatan">
         <option value="">Semua Jabatan</option>
@@ -1158,19 +1371,30 @@ function renderTaskList(tasks) {
       <button class="btn sm" id="btnResetFilter">Reset</button>
     </div>
 
+    ${isAdmin && selIds.size ? `
+      <div class="selbar">
+        <span>${selIds.size} task dipilih</span>
+        <button class="btn sm pri" id="btnBulkOk">Setujui</button>
+        <button class="btn sm danger" id="btnBulkNo">Tolak</button>
+        <button class="btn sm" id="btnBulkClear">Batal pilih</button>
+      </div>` : ""}
+
     <div class="count">Menampilkan ${tasks.length} pekerjaan</div>
 
     <div class="card">
       <table class="tbl">
         <thead>
           <tr>
+            ${isAdmin ? `<th class="ck"><input type="checkbox" id="chkAllRows" ${allSel ? "checked" : ""}></th>` : ""}
             <th>No</th>
             <th>Pekerjaan</th>
             <th>Area</th>
             <th>PIC</th>
-            <th>Checklist</th>
+            <th>Tahapan</th>
             <th>Status</th>
             <th>Due Date</th>
+            <th>Approval</th>
+            ${isAdmin ? "<th>Aksi</th>" : ""}
           </tr>
         </thead>
         <tbody>
@@ -1179,6 +1403,7 @@ function renderTaskList(tasks) {
             const doneCnt = chk.filter(c => c.done).length;
             return `
               <tr class="row" data-detail="${esc(t.id)}">
+                ${isAdmin ? `<td class="ck" data-noopen><input type="checkbox" data-sel="${esc(t.id)}" ${selIds.has(t.id) ? "checked" : ""}></td>` : ""}
                 <td class="mono">#${esc(t.no)}</td>
                 <td>
                   <div class="t">${esc(t.title)}</div>
@@ -1192,9 +1417,11 @@ function renderTaskList(tasks) {
                   <div class="mono small">${esc(t.dueDate || "-")}</div>
                   ${renderRemainingBadge(t)}
                 </td>
+                <td>${apvPill(t)}</td>
+                ${isAdmin ? `<td data-noopen><div class="acts">${actBtns(t)}</div></td>` : ""}
               </tr>
             `;
-          }).join("") : `<tr><td colspan="7" class="empty">Tidak ada pekerjaan yang sesuai filter.</td></tr>`}
+          }).join("") : `<tr><td colspan="${isAdmin ? 10 : 8}" class="empty">Tidak ada pekerjaan yang sesuai filter.</td></tr>`}
         </tbody>
       </table>
 
@@ -1207,7 +1434,9 @@ function renderTaskList(tasks) {
               <span>${esc(t.picName)}</span>
               ${renderStatusBadge(t.status)}
               ${renderRemainingBadge(t)}
+              <span class="apv ${APV[apvOf(t)][1]}">${APV[apvOf(t)][0]}</span>
             </div>
+            ${isAdmin ? `<div class="acts" data-noopen style="margin-top:8px">${actBtns(t)}</div>` : ""}
           </div>
         `).join("") : `<div class="empty">Tidak ada pekerjaan yang sesuai filter.</div>`}
       </div>
@@ -1227,21 +1456,176 @@ function bindTaskListEvents() {
   mapInput("fSearch", "search");
   mapInput("fArea", "area");
   mapInput("fStatus", "status");
+  mapInput("fApproval", "approval");
   mapInput("fJabatan", "jabatan");
   mapInput("fPic", "picId");
 
   const resetBtn = document.getElementById("btnResetFilter");
   if (resetBtn) {
     resetBtn.onclick = () => {
-      filters = { search: "", area: "", status: "", picId: "", jabatan: "", onlyMine: false, dueMode: "" };
+      filters = { search: "", area: "", status: "", approval: "", picId: "", jabatan: "", onlyMine: false, dueMode: "" };
       render();
     };
   }
   const newBtn = document.getElementById("btnNewTaskList");
   if (newBtn) newBtn.onclick = () => openTaskEditor(null);
 
+  const listNow = () => visibleTasks();
+  const chosen = () => { const all = listNow(); return selIds.size ? all.filter(t => selIds.has(t.id)) : all; };
+  document.getElementById("btnXlRekap").onclick = () => exportExcel("rekap-task-" + todayStr(), [["Rekap Task", rekapRows(chosen())]]);
+  document.getElementById("btnPrintRekap").onclick = () => printRekap(chosen());
+
   document.querySelectorAll("[data-detail]").forEach(el => {
-    el.onclick = () => openTaskDetail(el.getAttribute("data-detail"));
+    el.onclick = (e) => {
+      if (e.target.closest("[data-noopen]")) return;
+      selTaskId = el.getAttribute("data-detail");
+      view = "detail";
+      render();
+    };
+  });
+  document.querySelectorAll("[data-sel]").forEach(cb => {
+    cb.onchange = () => {
+      const id = cb.getAttribute("data-sel");
+      if (cb.checked) selIds.add(id); else selIds.delete(id);
+      render();
+    };
+  });
+  const all = document.getElementById("chkAllRows");
+  if (all) all.onchange = () => {
+    const l = listNow();
+    if (all.checked) l.forEach(t => selIds.add(t.id)); else l.forEach(t => selIds.delete(t.id));
+    render();
+  };
+  document.querySelectorAll("[data-apv]").forEach(b => {
+    b.onclick = () => setApproval([b.getAttribute("data-id")], b.getAttribute("data-apv"));
+  });
+  const bulk = (btn, status, label) => {
+    const el = document.getElementById(btn);
+    if (el) el.onclick = () => { if (confirm(`${label} ${selIds.size} task terpilih?`)) setApproval([...selIds], status); };
+  };
+  bulk("btnBulkOk", "Approved", "Setujui");
+  bulk("btnBulkNo", "Rejected", "Tolak");
+  const clr = document.getElementById("btnBulkClear");
+  if (clr) clr.onclick = () => { selIds = new Set(); render(); };
+}
+
+/* ---------- DETAIL TASK ---------- */
+function renderDetailTask(tasks) {
+  const isAdmin = currentUser.role === "admin";
+  if (selTaskId && !tasks.some(t => t.id === selTaskId)) selTaskId = "";
+  const sel = selTaskId ? tasks.find(t => t.id === selTaskId) : null;
+  const list = sel ? [sel] : tasks;
+  let items = detailItems(list, !!sel);
+  if (filters.chk === "open") items = items.filter(x => !x.c || !x.c.done);
+  if (filters.chk === "done") items = items.filter(x => x.c && x.c.done);
+  const chkAll = sel ? (sel.checklist || []) : [];
+  return `
+    <div class="pagehead">
+      <div>
+        <h2>Detail Task</h2>
+        <p>Rincian tahapan, divisi follow up, dan info penting per pekerjaan. Dapat diunduh dan dicetak.</p>
+      </div>
+      <div class="acts">
+        <button class="btn" id="btnXlDetail">Unduh Excel</button>
+        <button class="btn" id="btnPrintDetail">Cetak</button>
+        ${sel ? `<button class="btn pri" id="btnEditChk">Edit Tahapan</button>` : ""}
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <select id="dTask" style="max-width:420px">
+        <option value="">Semua task (${tasks.length})</option>
+        ${tasks.map(t => `<option value="${esc(t.id)}" ${t.id === selTaskId ? "selected" : ""}>#${esc(t.no)} — ${esc(t.title.slice(0, 70))}</option>`).join("")}
+      </select>
+      <select id="dChk">
+        <option value="">Semua tahapan</option>
+        <option value="open" ${filters.chk === "open" ? "selected" : ""}>Belum selesai</option>
+        <option value="done" ${filters.chk === "done" ? "selected" : ""}>Selesai</option>
+      </select>
+      ${sel ? `<button class="btn sm" id="dBack">&larr; Rekap Task</button>` : ""}
+    </div>
+
+    ${sel ? `
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="t" style="font-size:16px;font-weight:700;margin-bottom:10px">#${esc(sel.no)} — ${esc(sel.title)}</div>
+      <div class="hdcard">
+        <div><div class="k">PIC</div><div class="v">${esc(sel.picName || "-")}</div></div>
+        <div><div class="k">Area</div><div class="v">${esc(sel.area || "-")}</div></div>
+        <div><div class="k">Mulai &rarr; Due</div><div class="v mono">${esc(sel.taskDate || "-")} &rarr; ${esc(sel.dueDate || "-")}</div></div>
+        <div><div class="k">Status</div><div class="v">${renderStatusBadge(sel.status)} ${renderRemainingBadge(sel)}</div></div>
+        <div><div class="k">Tahapan selesai</div><div class="v mono">${chkAll.filter(c => c.done).length}/${chkAll.length}</div></div>
+        <div><div class="k">Approval</div><div class="v">${apvPill(sel)}</div></div>
+      </div>
+      ${sel.action ? `<div class="small">Follow up / Action: <b>${esc(sel.action)}</b></div>` : ""}
+      ${isAdmin ? `<div class="acts" style="margin-top:10px">${apvOf(sel) === "Pending"
+        ? `<button class="btn sm pri" data-apv="Approved">Setujui</button><button class="btn sm danger" data-apv="Rejected">Tolak</button>`
+        : `<button class="btn sm" data-apv="Pending">Buka lagi</button>`}</div>` : ""}
+    </div>` : ""}
+
+    <div class="count">${items.length} baris tahapan</div>
+    <div class="card" style="overflow:auto">
+      <table class="tbl">
+        <thead><tr>${sel ? "" : "<th>Task</th>"}<th>No</th><th>Tahapan</th><th>Divisi Follow Up</th><th>Info Penting</th><th>Selesai</th></tr></thead>
+        <tbody>
+          ${items.length ? items.map(({ t, c, i }) => `
+            <tr ${sel ? "" : `class="row" data-goto="${esc(t.id)}"`}>
+              ${sel ? "" : `<td><div class="t">#${esc(t.no)} ${esc(t.title)}</div><div class="small">${esc(t.picName || "")}</div></td>`}
+              <td class="mono">${c ? i + 1 : ""}</td>
+              <td class="${c && c.done ? "done-txt" : ""}">${c ? esc(c.text) : '<i class="small">(belum ada tahapan)</i>'}</td>
+              <td>${esc(c?.divisi || "")}</td>
+              <td>${esc(c?.note || "")}</td>
+              <td data-noopen>${c ? `<input type="checkbox" data-tg="${esc(t.id)}|${esc(c.id)}" ${c.done ? "checked" : ""}>` : ""}</td>
+            </tr>`).join("") : `<tr><td colspan="6" class="empty">Tidak ada tahapan. Tambahkan lewat "Edit Tahapan" atau ubah filter.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function bindDetailEvents() {
+  const tasks = visibleTasks();
+  const sel = selTaskId ? tasks.find(t => t.id === selTaskId) : null;
+  const list = sel ? [sel] : tasks;
+  const dTask = document.getElementById("dTask");
+  dTask.onchange = () => { selTaskId = dTask.value; render(); };
+  document.getElementById("dChk").onchange = (e) => { filters.chk = e.target.value; render(); };
+  const back = document.getElementById("dBack");
+  if (back) back.onclick = () => { view = "tasks"; render(); };
+  const current = () => {
+    let items = detailItems(list, !!sel);
+    if (filters.chk === "open") items = items.filter(x => !x.c || !x.c.done);
+    if (filters.chk === "done") items = items.filter(x => x.c && x.c.done);
+    return items;
+  };
+  document.getElementById("btnXlDetail").onclick = () => {
+    const name = sel ? `detail-task-${sel.no}-${todayStr()}` : `detail-task-${todayStr()}`;
+    exportExcel(name, [["Detail Task", detailRows(current())], ...(sel ? [] : [["Rekap Task", rekapRows(list)]])]);
+  };
+  document.getElementById("btnPrintDetail").onclick = () => printDetail(list, !!sel);
+  const ed = document.getElementById("btnEditChk");
+  if (ed) ed.onclick = () => openTaskDetail(sel.id);
+  document.querySelectorAll("[data-goto]").forEach(el => {
+    el.onclick = (e) => {
+      if (e.target.closest("[data-noopen]")) return;
+      selTaskId = el.getAttribute("data-goto");
+      render();
+    };
+  });
+  document.querySelectorAll("[data-apv]").forEach(b => {
+    b.onclick = () => setApproval([sel.id], b.getAttribute("data-apv"));
+  });
+  document.querySelectorAll("[data-tg]").forEach(cb => {
+    cb.onchange = () => {
+      const [tid, cid] = cb.getAttribute("data-tg").split("|");
+      const t = state.tasks.find(x => x.id === tid);
+      const c = t && (t.checklist || []).find(x => x.id === cid);
+      if (!c) return;
+      c.done = cb.checked;
+      t.log = t.log || [];
+      t.log.unshift({ at: new Date().toLocaleString("id-ID"), by: currentUser.name, msg: `Checklist "${c.text}" ditandai ${c.done ? "selesai" : "belum selesai"}` });
+      saveState();
+      render();
+    };
   });
 }
 
@@ -1254,7 +1638,7 @@ function renderBoard(tasks) {
     <div class="pagehead">
       <div>
         <h2>Board Pekerjaan</h2>
-        <p>Geser kartu antar kolom untuk memperbarui status & memicu notifikasi email update.</p>
+        <p>Geser kartu antar kolom untuk memperbarui status.</p>
       </div>
       <button class="btn pri" id="btnNewBoard">+ Task Baru</button>
     </div>
@@ -1317,8 +1701,7 @@ function bindBoardEvents() {
           msg: `Status diubah ke ${newStatus}`
         });
         saveState();
-        await sendEmailNotification({ type: "new_or_update", task });
-        toast(`Status #${task.no} menjadi ${newStatus} & notifikasi email dikirim.`);
+        toast(`Status #${task.no} menjadi ${newStatus}.`);
         render();
       }
     };
@@ -1591,7 +1974,7 @@ function renderTeam() {
     <div class="pagehead">
       <div>
         <h2>Daftar Tim & Jabatan per Area</h2>
-        <p>Kelola data anggota tim lengkap dengan Area, Jabatan (Petugas Gudang, Petugas BBM, dll.), Role, dan Email.</p>
+        <p>Kelola data anggota tim lengkap dengan Area, Jabatan (Petugas Gudang, Petugas BBM, dll.), Role, Email, dan Nomor WhatsApp.</p>
       </div>
       <button class="btn pri" id="btnAddMember">+ Tambah Anggota Tim</button>
     </div>
@@ -1614,7 +1997,8 @@ function renderTeam() {
             <th>Nama</th>
             <th>Area</th>
             <th>Jabatan</th>
-            <th>Email Notifikasi</th>
+            <th>Email</th>
+            <th>No. WhatsApp</th>
             <th>Role Akun</th>
             <th>Aksi</th>
           </tr>
@@ -1626,6 +2010,7 @@ function renderTeam() {
               <td><span class="tag">${esc(u.area || "Central Warehouse")}</span></td>
               <td>${esc(u.jabatan)}</td>
               <td class="mono small">${esc(u.email || "-")}</td>
+              <td class="mono small">${u.phone ? esc(u.phone) : '<span style="color:#dc2626">belum diisi</span>'}</td>
               <td><span class="badge ${u.role === "admin" ? "b-Done" : "b-Progress"}">${esc(u.role)}</span></td>
               <td><button class="btn sm" data-edit-user="${esc(u.id)}">Edit</button></td>
             </tr>
@@ -1671,6 +2056,10 @@ function openUserModal(user) {
           <input type="email" id="uEmail" value="${esc(user?.email || "")}" required>
         </div>
         <div>
+          <label class="fl">Nomor WhatsApp (untuk reminder)</label>
+          <input type="tel" id="uPhone" value="${esc(user?.phone || "")}" placeholder="08123456789 atau 628123456789">
+        </div>
+        <div>
           <label class="fl">Area</label>
           <select id="uArea" required>
             ${AREAS.map(a => `<option value="${esc(a)}" ${user?.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}
@@ -1706,6 +2095,7 @@ function openUserModal(user) {
       id: slug,
       name,
       email: document.getElementById("uEmail").value.trim(),
+      phone: document.getElementById("uPhone").value.trim(),
       area: document.getElementById("uArea").value,
       jabatan: document.getElementById("uJabatan").value,
       role: document.getElementById("uRole").value
@@ -1720,60 +2110,116 @@ function openUserModal(user) {
 }
 
 /* ============================================================
-   NOTIFIKASI EMAIL LOG & PENGATURAN
+   REMINDER WHATSAPP: HALAMAN & PENGATURAN
    ============================================================ */
 function renderNotifications() {
+  const isAdmin = currentUser.role === "admin";
+  const users = isAdmin ? state.users : state.users.filter(u => u.id === currentUser.id);
+  const rows = users.map(u => ({ u, out: outstandingOf(u.id) })).filter(r => r.out.length || isAdmin);
+  const hook = !!REMINDER_CONFIG.webhookUrl;
   return `
     <div class="pagehead">
       <div>
-        <h2>Notifikasi Email</h2>
-        <p>Otomatis terpicu saat ada pekerjaan baru/update status dan saat pekerjaan mendekati overdue.</p>
+        <h2>Reminder WhatsApp</h2>
+        <p>Daftar pekerjaan outstanding (status belum Done) dikirim ke nomor WA masing-masing PIC.</p>
       </div>
-      <button class="btn pri" id="btnScanNow">Scan Hampir Overdue Sekarang</button>
+      ${isAdmin ? `<button class="btn pri" id="btnSendAll">Kirim ke Semua PIC</button>` : ""}
     </div>
 
+    ${isAdmin ? `
     <div class="card pad" style="margin-bottom:18px">
-      <div class="sect"><span>Pengaturan Ambang Hampir Overdue & Webhook</span></div>
+      <div class="sect"><span>Pengaturan Pengiriman</span></div>
       <div class="f">
-        <div>
-          <label class="fl">Peringatan Hampir Overdue (Hari Sebelum Due Date)</label>
-          <input type="number" id="cfgNearDays" min="1" max="30" value="${EMAIL_CONFIG.nearDueDays}">
+        <div class="full">
+          <label class="fl">Webhook Pengirim WhatsApp (Apps Script / Cloud Function / gateway)</label>
+          <input type="url" id="cfgWebhook" value="${esc(REMINDER_CONFIG.webhookUrl)}" placeholder="https://...">
+          <div class="small" style="margin-top:4px">Menerima POST berisi <span class="mono">{type, to, name, count, message}</span>. Tanpa webhook, gunakan tombol "Buka WhatsApp" dan kirim manual.</div>
         </div>
         <div>
-          <label class="fl">Webhook URL Email (Opsional: Power Automate / Apps Script / EmailJS)</label>
-          <input type="url" id="cfgWebhook" value="${esc(EMAIL_CONFIG.webhookUrl)}" placeholder="https://...">
+          <label class="fl">Batas "Hampir Overdue" (hari sebelum due date)</label>
+          <input type="number" id="cfgNearDays" min="1" max="30" value="${REMINDER_CONFIG.nearDueDays}">
+        </div>
+        <div style="display:flex;align-items:end">
+          <label class="chk"><input type="checkbox" id="cfgAuto" ${REMINDER_CONFIG.autoDaily ? "checked" : ""}><span>Kirim otomatis 1x/hari saat admin membuka aplikasi (butuh webhook)</span></label>
         </div>
       </div>
-      <div style="margin-top:12px">
-        <button class="btn sm pri" id="btnSaveEmailCfg">Simpan Pengaturan Email</button>
-      </div>
+      <div style="margin-top:12px"><button class="btn sm pri" id="btnSaveCfg">Simpan Pengaturan</button></div>
+    </div>` : ""}
+
+    <div class="card" style="margin-bottom:18px;overflow:auto">
+      <table class="tbl">
+        <thead><tr><th>PIC</th><th>Jabatan</th><th>No. WhatsApp</th><th>Outstanding</th><th>Overdue</th><th>Aksi</th></tr></thead>
+        <tbody>
+          ${rows.length ? rows.map(({ u, out }) => `
+            <tr>
+              <td class="t">${esc(u.name)}</td>
+              <td>${esc(u.jabatan)}</td>
+              <td class="mono small">${u.phone ? esc(waNum(u.phone)) : '<span style="color:#dc2626">belum diisi (menu Tim &amp; Jabatan)</span>'}</td>
+              <td class="mono">${out.length}</td>
+              <td class="mono">${out.filter(isLate).length}</td>
+              <td><div class="acts">
+                <button class="btn sm" data-preview="${esc(u.id)}" ${out.length ? "" : "disabled"}>Pratinjau</button>
+                ${u.phone && out.length ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(u.phone)}?text=${encodeURIComponent(buildReminderMessage(u))}">Buka WhatsApp</a>` : ""}
+                ${hook && u.phone && out.length && isAdmin ? `<button class="btn sm pri" data-send-one="${esc(u.id)}">Kirim (webhook)</button>` : ""}
+              </div></td>
+            </tr>`).join("") : `<tr><td colspan="6" class="empty">Tidak ada PIC.</td></tr>`}
+        </tbody>
+      </table>
     </div>
 
     <div class="card pad">
-      <div class="sect"><span>Riwayat Notifikasi Email (${state.notifLogs.length})</span></div>
-      ${state.notifLogs.length ? state.notifLogs.map(n => `
+      <div class="sect"><span>Riwayat Reminder (${state.notifLogs.filter(n => n.message).length})</span></div>
+      ${state.notifLogs.filter(n => n.message).length ? state.notifLogs.filter(n => n.message).map(n => `
         <div class="fu" style="cursor:default">
           <div>
-            <div class="t">${esc(n.subject)}</div>
-            <div class="small">Ke: <b>${esc(n.toName)}</b> (${esc(n.toEmail)}) • <span class="mono">${esc(n.time)}</span></div>
-            <pre class="small" style="margin:6px 0 0;white-space:pre-wrap;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid var(--line2)">${esc(n.body)}</pre>
+            <div class="t">Reminder ${esc(n.count)} pekerjaan &rarr; ${esc(n.toName)}</div>
+            <div class="small"><span class="mono">${esc(n.toPhone)}</span> • <span class="mono">${esc(n.time)}</span> • ${n.source === "auto" ? "otomatis" : "manual"}</div>
+            <pre class="small" style="margin:6px 0 0;white-space:pre-wrap;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid var(--line2)">${esc(n.message)}</pre>
           </div>
           <span class="tag">${esc(n.status)}</span>
-        </div>
-      `).join("") : `<div class="empty">Belum ada notifikasi email tercatat. Buat/update task atau klik "Scan Hampir Overdue Sekarang".</div>`}
+        </div>`).join("") : `<div class="empty">Belum ada reminder tercatat.</div>`}
     </div>
   `;
 }
 
 function bindNotifEvents() {
-  document.getElementById("btnScanNow").onclick = () => scanNearDueEmails(false);
-  document.getElementById("btnSaveEmailCfg").onclick = () => {
-    EMAIL_CONFIG.nearDueDays = Math.max(1, parseInt(document.getElementById("cfgNearDays").value, 10) || 2);
-    EMAIL_CONFIG.webhookUrl = document.getElementById("cfgWebhook").value.trim();
-    localStorage.setItem("cw_email_cfg", JSON.stringify({ nearDueDays: EMAIL_CONFIG.nearDueDays, webhookUrl: EMAIL_CONFIG.webhookUrl }));
-    toast("Pengaturan email diperbarui.");
+  const all = document.getElementById("btnSendAll");
+  if (all) all.onclick = async () => {
+    if (!confirm("Kirim daftar pekerjaan outstanding ke semua PIC yang punya nomor WA?")) return;
+    const r = await sendReminderAll("manual");
+    toast(`${r.sent} reminder diproses${r.noPhone ? `, ${r.noPhone} PIC dilewati (nomor WA kosong)` : ""}.${REMINDER_CONFIG.webhookUrl ? "" : " Webhook belum diatur: pesan hanya dicatat."}`);
     render();
   };
+  const save = document.getElementById("btnSaveCfg");
+  if (save) save.onclick = () => {
+    REMINDER_CONFIG.nearDueDays = Math.max(1, parseInt(document.getElementById("cfgNearDays").value, 10) || 2);
+    REMINDER_CONFIG.webhookUrl = document.getElementById("cfgWebhook").value.trim();
+    REMINDER_CONFIG.autoDaily = document.getElementById("cfgAuto").checked;
+    localStorage.setItem("cw_wa_cfg", JSON.stringify(REMINDER_CONFIG));
+    toast("Pengaturan reminder disimpan.");
+    render();
+  };
+  document.querySelectorAll("[data-send-one]").forEach(b => {
+    b.onclick = async () => {
+      const u = state.users.find(x => x.id === b.getAttribute("data-send-one"));
+      if (!u) return;
+      const r = await sendReminder(u, "manual");
+      toast(r.ok ? `Reminder untuk ${u.name} dikirim ke webhook.` : "Tidak ada yang dikirim.");
+      render();
+    };
+  });
+  document.querySelectorAll("[data-preview]").forEach(b => {
+    b.onclick = () => {
+      const u = state.users.find(x => x.id === b.getAttribute("data-preview"));
+      if (!u) return;
+      const dlg = document.getElementById("dlg");
+      dlg.innerHTML = `
+        <div class="dh"><h3>Pratinjau pesan untuk ${esc(u.name)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+        <div class="db"><pre style="white-space:pre-wrap;margin:0;font:13px/1.5 'IBM Plex Mono',monospace">${esc(buildReminderMessage(u))}</pre></div>`;
+      dlg.showModal();
+      document.getElementById("closeDlg").onclick = () => dlg.close();
+    };
+  });
 }
 
 /* ============================================================
@@ -1872,6 +2318,8 @@ function openTaskDetail(taskId) {
 
     <div class="df">
       <button type="button" class="btn danger" id="btnDelTask">Hapus</button>
+      <button type="button" class="btn" id="btnDlTask">Unduh Detail</button>
+      <button type="button" class="btn" id="btnPrintTask">Cetak</button>
       <button type="button" class="btn" id="btnEditTask">Edit Pekerjaan</button>
       <button type="button" class="btn pri" id="btnToggleDone">${task.status === "Done" ? "Tandai Belum Selesai" : "Tandai Selesai (Done)"}</button>
     </div>
@@ -1927,15 +2375,12 @@ function openTaskDetail(taskId) {
       msg: `Tambah checklist: ${text}${divisi ? ` (Follow up: ${divisi})` : ""}`
     });
     saveState();
-    await sendEmailNotification({
-      type: "new_or_update",
-      task,
-      customNote: `Checklist baru: ${text}${divisi ? ` [Divisi: ${divisi}]` : ""}`
-    });
-    toast("Checklist ditambahkan & notifikasi email dikirim.");
+    toast("Checklist ditambahkan.");
     openTaskDetail(task.id);
   };
 
+  document.getElementById("btnDlTask").onclick = () => exportExcel(`detail-task-${task.no}-${todayStr()}`, [["Detail Task", detailRows(detailItems([task], true))]]);
+  document.getElementById("btnPrintTask").onclick = () => printDetail([task], true);
   document.getElementById("btnEditTask").onclick = () => {
     dlg.close();
     openTaskEditor(task);
@@ -1957,9 +2402,8 @@ function openTaskDetail(taskId) {
       msg: `Status diubah menjadi ${task.status}`
     });
     saveState();
-    await sendEmailNotification({ type: "new_or_update", task });
     dlg.close();
-    toast("Status diperbarui & notifikasi email dikirim.");
+    toast("Status diperbarui.");
     render();
   };
 
@@ -2032,7 +2476,7 @@ function openTaskEditor(existing) {
         </div>
       </div>
       <div class="df">
-        <button type="submit" class="btn pri">Simpan & Kirim Notif Email</button>
+        <button type="submit" class="btn pri">Simpan</button>
       </div>
     </form>
   `;
@@ -2076,14 +2520,9 @@ function openTaskEditor(existing) {
     else state.tasks = state.tasks.map(x => x.id === existing.id ? taskObj : x);
 
     saveState();
-    await sendEmailNotification({
-      type: "new_or_update",
-      task: taskObj,
-      customNote: isNew ? "Pekerjaan baru masuk" : "Pembaruan data pekerjaan"
-    });
 
     dlg.close();
-    toast("Pekerjaan tersimpan & notifikasi email dikirim.");
+    toast("Pekerjaan tersimpan.");
     render();
   };
 }
@@ -2096,16 +2535,23 @@ render = function () {
   _origRender();
   if (!currentUser) return;
   if (view === "tasks") bindTaskListEvents();
+  else if (view === "detail") bindDetailEvents();
   else if (view === "board") bindBoardEvents();
   else if (view === "plan") bindPlanEvents();
   else if (view === "jobdesc") bindJobdescEvents();
   else if (view === "team") bindTeamEvents();
   else if (view === "notif") bindNotifEvents();
+  if (currentUser.role === "admin" && !_autoRan) {
+    _autoRan = true;
+    if (REMINDER_CONFIG.autoDaily && REMINDER_CONFIG.webhookUrl) {
+      sendReminderAll("auto").then(r => { if (r.sent) toast(`${r.sent} reminder WA otomatis diproses hari ini.`); });
+    }
+  }
 };
+let _autoRan = false;
 
-try { Object.assign(EMAIL_CONFIG, JSON.parse(localStorage.getItem("cw_email_cfg") || "{}")); } catch (e) {}
+try { Object.assign(REMINDER_CONFIG, JSON.parse(localStorage.getItem("cw_wa_cfg") || "{}")); } catch (e) {}
 startCloudSync();
-scanNearDueEmails(true);
 render();
 </script>
 </body>
