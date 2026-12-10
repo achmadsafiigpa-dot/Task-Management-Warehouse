@@ -43,13 +43,11 @@ Artinya, setelah dideploy, tiap korlap/mandor akan melihat data demo di browsern
 Untuk pemakaian nyata dengan akses per korlap/mandor, langkah berikutnya adalah menyambungkan aplikasi ke
 Firebase Authentication + Firestore (beserta `firestore.rules` yang membatasi akses per PIC).
 
-## Perubahan terbaru
-- **Rekap Task** (menu "Rekap Task") dan **Detail Task** (menu "Detail Task"): klik baris di rekap untuk membuka rincian tahapan task tersebut.
-- Menu samping tidak lagi menampilkan "Area Operasional" (filter Area tetap ada di Rekap Task).
-- **Approval**: admin dapat menyetujui/menolak per task atau banyak sekaligus (centang baris). Status tersimpan beserta nama dan waktu.
-- **Cetak**: Rekap Task dan Detail Task (A4 landscape, kolom tanda tangan). Jika ada baris dicentang, hanya itu yang dicetak.
-- **Unduh Excel**: Rekap Task dan Detail Task.
-- **Reminder WhatsApp**: menu "Reminder WA" mengirim daftar pekerjaan outstanding ke nomor WA tiap PIC. Isi nomor WA di menu *Tim & Jabatan*.
-  - Tanpa webhook: tombol "Buka WhatsApp" membuka chat dengan pesan siap kirim (kirim manual).
-  - Dengan webhook (Apps Script / Cloud Function / gateway WA): tombol "Kirim ke Semua PIC" mem-POST `{type, to, name, count, message}`.
-  - Opsi "kirim otomatis 1x/hari" berjalan saat admin membuka aplikasi. Untuk pengiriman terjadwal tanpa membuka aplikasi, perlu Cloud Function terjadwal.
+## Struktur menu (mengikuti Workshop GPA)
+- **Dashboard Task**: kartu ringkasan, tren per bulan, status, per area, jatuh tempo terdekat, beban per PIC.
+- **Master Log Task**: mendaftarkan poin inti task (No, tanggal, pekerjaan, area, PIC, due date). Approval (admin), cetak daftar, unduh Excel.
+- **Rekap Pekerjaan**: rincian pekerjaan per task lewat "Lembar isi pekerjaan" (bisa paste dari Excel). Status/progres diubah langsung di tabel; semua pekerjaan Done membuat task otomatis Done.
+- **Form Task List**: lembar cetak per task (seperti Form Work Order) dengan kolom tanda tangan, cetak langsung, unduh file, unduh Excel.
+- Status bar di bawah: Area, jumlah anggota, Last Update, System Online/Offline.
+- **Reminder WA**: daftar pekerjaan outstanding dikirim ke WA tiap PIC (nomor diisi di Tim & Jabatan). Webhook opsional untuk kirim otomatis.
+- Data checklist lama otomatis diubah menjadi baris di Rekap Pekerjaan.
