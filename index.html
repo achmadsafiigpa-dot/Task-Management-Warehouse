@@ -219,7 +219,7 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-b
 
 /* approval */
 .apv{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
-.apv-wait{background:#fef3c7;color:#92400e}.apv-ok{background:#dcfce7;color:#166534}.apv-no{background:#fee2e2;color:#991b1b}
+.apv-draft{background:#e8edf5;color:#475569}.apv-wait{background:#dbeafe;color:#1e40af}.apv-ok{background:#dcfce7;color:#166534}.apv-no{background:#fee2e2;color:#991b1b}
 .selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--accent-soft);border:1px solid #bfdbfe;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:600}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .tbl td.ck,.tbl th.ck{width:34px;padding-right:0}
@@ -254,7 +254,7 @@ header.top{position:static;background:transparent;border:0;backdrop-filter:none;
 .lnk{background:none;border:0;color:var(--accent);font-weight:700;cursor:pointer;padding:0;font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:13px}
 .lnk:hover{text-decoration:underline}
 .apv{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap}
-.apv-wait{background:#fef3c7;color:#92400e}.apv-ok{background:#dcfce7;color:#166534}.apv-no{background:#fee2e2;color:#991b1b}
+.apv-draft{background:#e8edf5;color:#475569}.apv-wait{background:#dbeafe;color:#1e40af}.apv-ok{background:#dcfce7;color:#166534}.apv-no{background:#fee2e2;color:#991b1b}
 .selbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--accent-soft);border:1px solid #bfdbfe;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-weight:600}
 .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tbl td.ck,.tbl th.ck{width:34px;padding-right:0}
@@ -345,7 +345,8 @@ const FIREBASE_CONFIG = {
 const REMINDER_CONFIG = {
   webhookUrl: "",
   nearDueDays: 2,
-  autoDaily: false
+  autoDaily: false,
+  waRelease: ""
 };
 
 const AREAS = [
@@ -509,8 +510,9 @@ let filters = {
 function migrateJobs(t) {
   return (Array.isArray(t.checklist) ? t.checklist : []).map(c => ({
     id: c.id || ("j-" + Math.random().toString(36).slice(2, 8)),
-    uraian: c.text || "", pic: t.picName || "", divisi: c.divisi || "", status: c.done ? "Done" : "Progress",
-    rfu: "", catatan: c.note || "", doneDate: c.done ? (t.doneDate || null) : null, doneBy: c.done ? (t.doneBy || "") : ""
+    poin: c.text || "", uraian: "", pic: t.picName || "", pelaksana: c.divisi || "", durasi: "",
+    status: c.done ? "Done" : "Progress", rfu: "", hasil: "", catatan: c.note || "",
+    doneDate: c.done ? (t.doneDate || null) : null, doneBy: c.done ? (t.doneBy || "") : ""
   }));
 }
 
@@ -826,6 +828,10 @@ function visibleTasks() {
   if (filters.area) list = list.filter(t => (t.area || "Central Warehouse") === filters.area);
   if (filters.status) list = list.filter(t => t.status === filters.status);
   if (filters.approval) list = list.filter(t => apvOf(t) === filters.approval);
+  if (filters.prio) list = list.filter(t => (t.priority || "") === filters.prio);
+  if (filters.prog === "open") list = list.filter(t => t.status !== "Done");
+  if (filters.prog === "done") list = list.filter(t => t.status === "Done");
+  if (filters.prog === "late") list = list.filter(t => isLate(t) || jobsOf(t).some(j => jobSched(j) === "Overdue"));
   if (filters.dueMode === "late") list = list.filter(isLate);
   if (filters.dueMode === "soon") list = list.filter(isNearDue);
   if (filters.jabatan) {
@@ -842,10 +848,7 @@ function visibleTasks() {
       (t.picName || "").toLowerCase().includes(q) ||
       (t.area || "").toLowerCase().includes(q) ||
       jobsOf(t).some(c =>
-        (c.uraian || "").toLowerCase().includes(q) ||
-        (c.catatan || "").toLowerCase().includes(q) ||
-        (c.divisi || "").toLowerCase().includes(q) ||
-        (c.pic || "").toLowerCase().includes(q)
+        [c.poin, c.uraian, c.catatan, c.pelaksana, c.pic, c.hasil].join(" ").toLowerCase().includes(q)
       )
     );
   }
@@ -1091,7 +1094,12 @@ function pgHead(title, sub, btns = "") {
    ============================================================ */
 /* ---------- helpers pekerjaan ---------- */
 const JOB_STATUS = ["Not Started", "Progress", "On Hold", "Done"];
-function jobsOf(t) { if (!Array.isArray(t.jobs)) t.jobs = migrateJobs(t); return t.jobs; }
+function normJob(j) {
+  if (j.poin === undefined) { j.poin = j.uraian || ""; j.uraian = ""; j.pelaksana = j.divisi || ""; }
+  if (j.durasi === undefined) j.durasi = "";
+  if (j.hasil === undefined) j.hasil = "";
+}
+function jobsOf(t) { if (!Array.isArray(t.jobs)) t.jobs = migrateJobs(t); t.jobs.forEach(normJob); return t.jobs; }
 function baseTasks() {
   if (!currentUser) return [];
   const all = currentUser.role === "admin" && adminViewAll;
@@ -1122,10 +1130,10 @@ function addLog(t, msg) {
   t.log = t.log || [];
   t.log.unshift({ at: new Date().toLocaleString("id-ID"), by: currentUser.name, msg });
 }
-function goJob(id) { jf = { q: "", task: id, pic: "", stat: "" }; view = "job"; render(); }
+function goJob(id) { jf = { q: "", task: id, area: "", stat: "", pel: "" }; view = "job"; render(); }
 function goForm(id) { selTaskId = id; view = "form"; render(); }
 function goMaster(opts = {}) {
-  filters = { search: "", area: "", status: "", approval: "", picId: "", jabatan: "", onlyMine: false, dueMode: "", ...opts };
+  filters = { search: "", area: "", status: "", approval: "", picId: "", jabatan: "", onlyMine: false, dueMode: "", prog: "", prio: "", ...opts };
   view = "tasks"; render();
 }
 function delTask(id) {
@@ -1231,7 +1239,7 @@ function bindDashEvents() {
   document.querySelectorAll("[data-gm]").forEach(b => {
     b.onclick = () => {
       const k = b.getAttribute("data-gm");
-      goMaster(k === "done" ? { status: "Done" } : k === "soon" ? { dueMode: "soon" } : k === "late" ? { dueMode: "late" } : {});
+      goMaster(k === "done" ? { prog: "done" } : k === "soon" ? { dueMode: "soon" } : k === "late" ? { dueMode: "late" } : {});
     };
   });
   document.querySelectorAll("[data-open-task]").forEach(el => { el.onclick = () => goJob(el.getAttribute("data-open-task")); });
@@ -1257,36 +1265,67 @@ function renderStatusBadge(st) {
   return `<span class="badge ${cls}">${esc(st)}</span>`;
 }
 
-/* ---------- approval ---------- */
-const APV = {
-  Pending: ["Menunggu approval", "apv-wait"],
+/* ---------- rilis & persetujuan (seperti WO GPA) ---------- */
+const REL = {
+  Draft: ["Draft", "apv-draft"],
+  Released: ["Dirilis · menunggu persetujuan", "apv-wait"],
   Approved: ["Disetujui", "apv-ok"],
   Rejected: ["Ditolak", "apv-no"]
 };
-const apvOf = t => (t.approval && t.approval.status) || "Pending";
-const apvPill = t => {
-  const st = apvOf(t), a = APV[st];
-  const who = st !== "Pending" && t.approval.by ? `<div class="small">${esc(t.approval.by)} • ${esc(t.approval.at || "")}</div>` : "";
-  return `<span class="apv ${a[1]}">${a[0]}</span>${who}`;
-};
+const APV = REL;
+const apvOf = t => t.rel || (t.approval && t.approval.status === "Approved" ? "Approved" : t.approval && t.approval.status === "Rejected" ? "Rejected" : "Draft");
+const apvPill = t => `<span class="apv ${REL[apvOf(t)][1]}">${REL[apvOf(t)][0]}</span>`;
 let selIds = new Set();
 let selTaskId = "";
 
-function setApproval(ids, status) {
-  if (currentUser.role !== "admin") { toast("Hanya admin yang dapat meng-approve."); return; }
-  const at = new Date().toLocaleString("id-ID");
-  let n = 0;
-  for (const t of state.tasks) {
-    if (!ids.includes(t.id)) continue;
-    t.approval = status === "Pending" ? null : { status, by: currentUser.name, at };
-    t.log = t.log || [];
-    t.log.unshift({ at, by: currentUser.name, msg: status === "Approved" ? "Task disetujui" : status === "Rejected" ? "Task ditolak" : "Approval dibuka kembali" });
-    n++;
-  }
-  saveState();
-  selIds = new Set();
-  toast(`${n} task ${status === "Approved" ? "disetujui" : status === "Rejected" ? "ditolak" : "dibuka kembali"}.`);
-  render();
+function msgFor(t) {
+  const n = jobsOf(t).length;
+  return `*TASK DIRILIS*\nNo. Task: #${t.no}\nTanggal: ${t.taskDate || ""}\nPekerjaan: ${t.title}\nArea: ${t.area || "-"}\nPIC: ${t.picName || "-"}\nDue date: ${t.dueDate || "-"}\nJumlah pekerjaan: ${n}\nDirilis oleh: ${t.relBy || ""}\n${appUrl()}`;
+}
+const waLink = t => `https://wa.me/${waNum(REMINDER_CONFIG.waRelease)}?text=${encodeURIComponent(msgFor(t))}`;
+async function hook(t) {
+  const u = REMINDER_CONFIG.webhookUrl; if (!u) return null;
+  try {
+    await fetch(u, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ type: "task_release", nomor: t.no, pekerjaan: t.title, pic: t.picName, releasedBy: t.relBy || "", text: msgFor(t), url: appUrl() }) });
+    return true;
+  } catch (e) { return false; }
+}
+function notifyBox(t) {
+  const dlg = document.getElementById("dlg");
+  const cfgd = !!REMINDER_CONFIG.webhookUrl;
+  dlg.innerHTML = `<div class="dh"><h3>Notifikasi #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+    <div class="db"><pre style="white-space:pre-wrap;margin:0 0 10px;font:13px/1.5 'IBM Plex Mono',monospace;background:#f8fafc;border:1px solid var(--line2);border-radius:8px;padding:10px">${esc(msgFor(t))}</pre>
+    <a class="btn pri" target="_blank" rel="noopener" href="${esc(waLink(t))}">Kirim lewat WhatsApp</a>
+    <p id="hookst" class="small" style="margin:8px 0 0">${cfgd ? "Webhook: mengirim..." : "Webhook belum diatur (menu Reminder WA)."}</p></div>`;
+  dlg.showModal();
+  document.getElementById("closeDlg").onclick = () => dlg.close();
+  if (cfgd) hook(t).then(r => { const e = document.getElementById("hookst"); if (e) e.textContent = r ? "Webhook: permintaan terkirim (penerimaan tidak bisa dipastikan dari browser)." : "Webhook: gagal mengirim, cek URL."; });
+}
+function relDoc(id) {
+  const t = state.tasks.find(x => x.id === id); if (!t) return;
+  if (!jobsOf(t).length) { toast("Task belum punya pekerjaan. Isi rekap pekerjaan dulu."); return; }
+  if (!confirm(`Release #${t.no}? Setelah dirilis, notifikasi WhatsApp dapat dikirim.`)) return;
+  t.rel = "Released"; t.relAt = new Date().toISOString(); t.relBy = currentUser.name; t.approval = null;
+  addLog(t, "Task dirilis"); saveState(); render(); notifyBox(t);
+}
+function apprDoc(id, val) {
+  if (currentUser.role !== "admin") { toast("Hanya admin yang bisa menyetujui."); return; }
+  const t = state.tasks.find(x => x.id === id); if (!t) return;
+  t.rel = val; t.approval = null;
+  t.apprAt = val === "Draft" ? "" : new Date().toLocaleString("id-ID"); t.apprBy = val === "Draft" ? "" : currentUser.name;
+  addLog(t, val === "Approved" ? "Task disetujui" : val === "Rejected" ? "Task ditolak" : "Dikembalikan ke draft");
+  saveState(); toast(val === "Approved" ? "Disetujui" : val === "Rejected" ? "Ditolak" : "Dikembalikan ke draft"); render();
+}
+function relCell(t) {
+  const st = apvOf(t), isAdmin = currentUser.role === "admin";
+  const b = (a, txt, c = "", r = "") => `<button class="btn sm ${c}" data-${a}="${esc(t.id)}" ${r ? `data-r="${r}"` : ""}>${txt}</button>`;
+  return apvPill(t) + (t.apprBy && st === "Approved" ? `<div class="small">${esc(t.apprBy)}</div>` : "") + `<div class="acts" style="margin-top:4px">
+    ${st === "Draft" ? b("rel", "Release", "pri") : ""}
+    ${isAdmin && st === "Released" ? b("appr", "Setujui", "pri", "Approved") + b("appr", "Tolak", "", "Rejected") : ""}
+    ${st === "Rejected" ? b("rel", "Release ulang") : ""}
+    ${st !== "Draft" ? b("notif", "Notif") : ""}
+    ${isAdmin && (st === "Approved" || st === "Rejected") ? b("appr", "Buka lagi", "", "Draft") : ""}
+  </div>`;
 }
 
 /* ---------- download (Excel) ---------- */
@@ -1332,210 +1371,208 @@ async function exportExcel(file, sheets) {
     toast("Library Excel tidak termuat; file .xls sederhana diunduh.");
   }
 }
-function rekapRows(list) {
+function taskX(list) {
   return list.map(t => {
     const p = jobProg(t);
     return {
-      "No Task": t.no, "Tanggal": t.taskDate || "", "Pekerjaan": t.title, "Area": t.area || "", "PIC": t.picName || "",
-      "Due Date": t.dueDate || "", "Status": t.status, "Prioritas": t.priority || "",
-      "Pekerjaan selesai": p.n ? `${p.d}/${p.n}` : "", "Progres %": p.p,
-      "Tindakan / Follow Up": t.action || "",
-      "Approval": APV[apvOf(t)][0], "Oleh": t.approval?.by || "", "Waktu Approval": t.approval?.at || ""
+      "No. Task": t.no, "Tanggal": t.taskDate || "", "Pekerjaan": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
+      "PIC": t.picName || "", "Due Date": t.dueDate || "", "Status": t.status,
+      "Pekerjaan (jumlah)": p.n, "Selesai": p.d, "Progres %": p.p,
+      "Dokumen": REL[apvOf(t)][0], "Disetujui oleh": t.apprBy || "", "Waktu persetujuan": t.apprAt || "",
+      "Tindakan / Follow Up": t.action || ""
     };
   });
 }
 function jobRows(items) {
   return items.map(({ t, j }) => ({
-    "No Task": t.no, "Pekerjaan (Task)": t.title, "PIC Task": t.picName || "", "Uraian Pekerjaan": j.uraian || "",
-    "PIC": j.pic || "", "Divisi Follow Up": j.divisi || "", "Status": j.status, "Target Selesai": j.rfu || "",
-    "Jadwal": jobSched(j), "Selesai Oleh": j.doneBy || "", "Tgl Selesai": j.doneDate || "", "Catatan": j.catatan || ""
+    "No. Task": t.no, "Tanggal Task": t.taskDate || "", "Pekerjaan Task": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
+    "Pekerjaan": j.poin || "", "Uraian aktivitas": j.uraian || "", "PIC": j.pic || "", "Pelaksana": j.pelaksana || "",
+    "Durasi (jam)": j.durasi === "" || j.durasi == null ? "" : +j.durasi, "Status": j.status, "Target selesai": j.rfu || "",
+    "Selesai oleh": j.doneBy || "", "Tgl selesai": j.doneDate || "", "Jadwal": jobSched(j), "Hasil": j.hasil || "", "Catatan": j.catatan || ""
   }));
 }
+const allJobItems = list => list.flatMap(t => jobsOf(t).map((j, i) => ({ t, j, i })));
 
 /* ---------- lembar cetak ---------- */
-const PAPERS = { a4p: { l: "A4 portrait", css: "A4 portrait" }, a4l: { l: "A4 landscape", css: "A4 landscape" } };
-function paperKey() { let k = null; try { k = localStorage.getItem("tmw_paper"); } catch (e) {} return PAPERS[k] ? k : "a4p"; }
-const PAPER_CSS = `.paper{background:#fff;color:#111;border:1px solid #bbb;padding:22px 26px;max-width:900px;margin:0 auto;font-family:Inter,Arial,sans-serif;font-size:12.5px}
-.paper h2{margin:6px 0;text-align:center;font-size:17px;letter-spacing:.04em;font-weight:800}
-.paper .ph{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:6px}
+const PAPERS = {
+  half: { l: "Setengah kertas 3-ply (9,5 × 5,5 in)", css: "9.5in 5.5in", m: "5mm", cls: "half" },
+  full: { l: "Kertas continuous penuh (9,5 × 11 in)", css: "9.5in 11in", m: "8mm", cls: "" },
+  a4l: { l: "A4 landscape", css: "A4 landscape", m: "10mm", cls: "" },
+  a4p: { l: "A4 portrait", css: "A4 portrait", m: "10mm", cls: "" }
+};
+function paperKey() { let k = null; try { k = localStorage.getItem("tmw_paper"); } catch (e) {} return PAPERS[k] ? k : "half"; }
+const PP = () => PAPERS[paperKey()];
+const PAPER_CSS = `.paper{background:#fff;color:#111;border:1px solid #bbb;padding:22px 26px;max-width:900px;margin:0 auto;font-family:Inter,Arial,sans-serif;font-size:12.5px;overflow:auto}
+.paper h2{margin:0;text-align:center;font-size:16px;letter-spacing:.03em;font-weight:800}
+.paper .ph{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:8px;flex-wrap:wrap}
 .paper table{width:100%;border-collapse:collapse;margin-top:8px}
-.paper th,.paper td{border:1px solid #333;padding:4px 6px;background:#fff;color:#111;font-size:12px;text-align:left;vertical-align:top;text-transform:none;letter-spacing:0}
+.paper th,.paper td{border:1px solid #333;padding:4px 6px;background:#fff;color:#111;font-size:12px;text-align:left;vertical-align:top;text-transform:none;letter-spacing:0;position:static}
 .paper th{background:#e9ecec;font-weight:600}
 .paper .info td.k{background:#f0f2f2;font-weight:600;width:19%}
-.paper .sec{font-weight:700;margin-top:12px}
-.paper .sign{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px;text-align:center}
-.paper .sign div{border:1px solid #333;margin-left:-1px;padding:4px;min-height:88px;font-size:12px}
-.paper .sign small{display:block;margin-top:46px;font-weight:600}`;
+.paper .sec{font-weight:700;margin-top:10px}
+.paper .sign{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:14px;text-align:center}
+.paper .sign div{border:1px solid #333;margin-left:-1px;padding:4px 4px 0;min-height:76px;font-size:12px}
+.paper .sign small{display:block;margin-top:44px;font-weight:600}
+.paper.half{padding:8px 10px;font-size:9.5px}.paper.half h2{font-size:12px}
+.paper.half th,.paper.half td{font-size:9px;padding:1px 4px}.paper.half table{margin-top:4px}
+.paper.half .sec{margin-top:5px}.paper.half .sign{margin-top:6px}
+.paper.half .sign div{min-height:44px;font-size:9px}.paper.half .sign small{margin-top:22px}`;
 document.head.insertAdjacentHTML("beforeend", `<style>${PAPER_CSS}</style>`);
 
-function doPrint(html, size) {
+function doPrint(html) {
   let ps = document.getElementById("printSheet");
   if (!ps) { ps = document.createElement("div"); ps.id = "printSheet"; document.body.appendChild(ps); }
   ps.innerHTML = html;
   let st = document.getElementById("pgstyle");
   if (!st) { st = document.createElement("style"); st.id = "pgstyle"; document.head.appendChild(st); }
-  st.textContent = `@page{size:${size || PAPERS[paperKey()].css};margin:10mm}`;
+  st.textContent = `@page{size:${PP().css};margin:${PP().m}}`;
   document.body.classList.add("printing");
   const done = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", done); };
   window.addEventListener("afterprint", done);
   window.print();
 }
-function signBox(t) {
-  const ok = apvOf(t) === "Approved";
-  return `<div class="sign">
-    <div>Dibuat oleh<small>${esc(t ? (t.picName || "") : currentUser.name)}</small></div>
-    <div>Mengetahui<small>&nbsp;</small></div>
-    <div>Disetujui oleh<small>${ok ? esc(t.approval.by) + `<br><span style="font-weight:400">${esc(t.approval.at || "")}</span>` : "&nbsp;"}</small></div>
-  </div>`;
-}
 function paperTask(t) {
-  const js = jobsOf(t), pad = Math.max(0, 8 - js.length);
-  return `<div class="paper">
-    <div class="ph"><div><b>TASK MANAGEMENT WAREHOUSE</b><br>${esc(t.area || "")}</div><div style="text-align:right">No. Task<br><b style="font-size:16px">#${esc(t.no)}</b></div></div>
-    <h2>FORM TASK LIST</h2>
-    <table class="info">
-      <tr><td class="k">No. Task</td><td>#${esc(t.no)}</td><td class="k">Tanggal</td><td>${esc(t.taskDate || "-")}</td></tr>
-      <tr><td class="k">Pekerjaan</td><td colspan="3"><b>${esc(t.title)}</b></td></tr>
-      <tr><td class="k">Area</td><td>${esc(t.area || "-")}</td><td class="k">PIC</td><td>${esc(t.picName || "-")}</td></tr>
-      <tr><td class="k">Target Selesai</td><td>${esc(t.dueDate || "-")}</td><td class="k">Prioritas / Status</td><td>${esc(t.priority || "-")} / ${esc(t.status)}</td></tr>
-      <tr><td class="k">Tindakan / Follow Up</td><td colspan="3">${esc(t.action || "")}</td></tr>
-      ${t.detail ? `<tr><td class="k">Detail / Catatan</td><td colspan="3">${esc(t.detail)}</td></tr>` : ""}
-    </table>
-    <div class="sec">Rincian Pekerjaan</div>
-    <table>
-      <thead><tr><th style="width:26px">No</th><th>Uraian Pekerjaan</th><th>PIC</th><th>Divisi Follow Up</th><th>Status</th><th>Target</th><th>Catatan</th><th style="width:44px">Paraf</th></tr></thead>
-      <tbody>${js.map((j, i) => `<tr><td>${i + 1}</td><td>${esc(j.uraian)}</td><td>${esc(j.pic || "")}</td><td>${esc(j.divisi || "")}</td><td>${esc(j.status)}</td><td>${esc(j.rfu || "")}</td><td>${esc(j.catatan || "")}</td><td></td></tr>`).join("")}${Array.from({ length: pad }, (_, i) => `<tr><td>${js.length + i + 1}</td><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`).join("")}</tbody>
-    </table>
-    ${signBox(t)}
-  </div>`;
-}
-function paperList(list) {
-  const fi = [filters.area && `Area: ${filters.area}`, filters.status && `Status: ${filters.status}`, filters.approval && `Approval: ${APV[filters.approval][0]}`, filters.jabatan && `Jabatan: ${filters.jabatan}`].filter(Boolean).join(" | ");
-  const ok = list.length > 0 && list.every(t => apvOf(t) === "Approved");
-  const who = [...new Set(list.map(t => t.approval?.by).filter(Boolean))].join(", ");
-  return `<div class="paper" style="max-width:none">
-    <div class="ph"><div><b>TASK MANAGEMENT WAREHOUSE</b><br>Dicetak ${esc(todayStr())} oleh ${esc(currentUser.name)}</div><div style="text-align:right">${list.length} task</div></div>
-    <h2>MASTER LOG TASK</h2>${fi ? `<div style="text-align:center;font-size:11.5px">${esc(fi)}</div>` : ""}
-    <table>
-      <thead><tr><th>No</th><th>Tanggal</th><th>Pekerjaan</th><th>Area</th><th>PIC</th><th>Pekerjaan Selesai</th><th>Status</th><th>Due Date</th><th>Approval</th></tr></thead>
-      <tbody>${list.map(t => { const p = jobProg(t); return `<tr><td>#${esc(t.no)}</td><td>${esc(t.taskDate || "")}</td><td>${esc(t.title)}${t.action ? `<br><i>Follow up: ${esc(t.action)}</i>` : ""}</td><td>${esc(t.area || "")}</td><td>${esc(t.picName || "")}</td><td>${p.n ? `${p.d}/${p.n}` : "-"}</td><td>${esc(t.status)}</td><td>${esc(t.dueDate || "-")}</td><td>${APV[apvOf(t)][0]}${t.approval?.by ? `<br>${esc(t.approval.by)}` : ""}</td></tr>`; }).join("")}</tbody>
-    </table>
-    <div class="sign"><div>Dibuat oleh<small>${esc(currentUser.name)}</small></div><div>Mengetahui<small>&nbsp;</small></div><div>Disetujui oleh<small>${ok ? esc(who) : "&nbsp;"}</small></div></div>
-  </div>`;
+  const js = jobsOf(t), n = Math.max(PP().cls === "half" ? 6 : 10, js.length);
+  const up = v => esc(String(v || "").toUpperCase());
+  let body = "";
+  for (let i = 0; i < n; i++) {
+    const x = js[i];
+    body += `<tr><td style="text-align:center">${i + 1}</td><td>${x ? up(x.poin) : ""}</td><td>${x ? up(x.uraian) : ""}</td><td>${x ? esc(x.pic || "") : ""}</td><td>${x ? esc(x.pelaksana || "") : ""}</td><td style="text-align:right">${x && x.durasi !== "" && x.durasi != null ? esc(x.durasi) : ""}</td><td>${x ? esc(x.status) : ""}</td><td>${x ? esc(x.rfu || "") : ""}</td></tr>`;
+  }
+  const ok = apvOf(t) === "Approved";
+  return `<div class="paper ${PP().cls}" id="paper"><div class="ph"><div><b>Task Management Warehouse</b><br>${esc(t.area || "")}</div><div style="text-align:right">Kode form: TL-${esc(t.area ? t.area.split(" ").map(w => w[0]).join("").toUpperCase() : "TMW")}</div></div>
+  <h2>TASK LIST (TL) — PEKERJAAN WAREHOUSE</h2>
+  <table class="info"><tr><td class="k">No. Task</td><td>#${esc(t.no)}</td><td class="k">Tanggal</td><td>${esc(t.taskDate || "")}</td></tr>
+  <tr><td class="k">Nama pekerjaan</td><td>${up(t.title)}</td><td class="k">Area</td><td>${up(t.area)}</td></tr>
+  <tr><td class="k">Tindakan / follow up</td><td>${esc(t.action || "")}</td><td class="k">Prioritas</td><td>${up(t.priority)}</td></tr>
+  <tr><td class="k">PIC task</td><td>${esc(t.picName || "")}</td><td class="k">Target selesai</td><td>${esc(t.dueDate || "")}</td></tr></table>
+  <div class="sec">RINCIAN PEKERJAAN &amp; ESTIMASI WAKTU</div>
+  <table><thead><tr><th style="width:34px">No</th><th>Pekerjaan</th><th>Uraian aktivitas</th><th>PIC</th><th>Pelaksana</th><th>Durasi (jam)</th><th>Status</th><th>Target selesai</th></tr></thead><tbody>${body}</tbody></table>
+  <div class="sign"><div>Dibuat oleh<br>(PIC)<small>${esc(t.picName || "")}</small></div><div>SPV Warehouse<small>&nbsp;</small></div><div>Manager Warehouse<small>&nbsp;</small></div><div>Disetujui<br>(sistem)<small>${ok ? esc(t.apprBy || "") : "&nbsp;"}</small></div></div></div>`;
 }
 function downloadHtml(name, html) {
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)}</title><style>@page{size:${PAPERS[paperKey()].css};margin:10mm}body{margin:0;padding:12px;background:#fff}${PAPER_CSS}</style></head><body>${html}</body></html>`;
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)}</title><style>@page{size:${PP().css};margin:${PP().m}}body{margin:16px;font-family:Arial,sans-serif}${PAPER_CSS}</style></head><body>${html}</body></html>`;
   saveBlob(new Blob([doc], { type: "text/html" }), name.replace(/[\/\\]/g, "-") + ".html");
   toast("File siap. Buka lalu cetak dari browser.");
 }
 
 /* ---------- MASTER LOG TASK ---------- */
 function renderTaskList(tasks) {
-  const isAdmin = currentUser.role === "admin";
-  const ids = new Set(tasks.map(t => t.id));
-  selIds = new Set([...selIds].filter(id => ids.has(id)));
-  const allSel = tasks.length > 0 && tasks.every(t => selIds.has(t.id));
-  const apvCell = t => {
-    const st = apvOf(t);
-    const b = !isAdmin ? "" : st === "Pending"
-      ? `<button class="btn sm pri" data-apv="Approved" data-id="${esc(t.id)}">Setujui</button><button class="btn sm" data-apv="Rejected" data-id="${esc(t.id)}">Tolak</button>`
-      : `<button class="btn sm" data-apv="Pending" data-id="${esc(t.id)}">Buka lagi</button>`;
-    return `${apvPill(t)}<div class="acts" style="margin-top:4px">${b}</div>`;
-  };
+  const prios = [...new Set(state.tasks.map(t => t.priority).filter(Boolean))];
   return `
     ${pgHead("Master Log Task", `${tasks.length} dari ${baseTasks().length} task · klik nomor task untuk membuka rekap pekerjaan`,
-      `<button class="btn" id="btnXlRekap">Unduh Excel</button><button class="btn" id="btnPrintRekap">Cetak${selIds.size ? ` (${selIds.size})` : ""}</button><button class="btn pri" id="btnNewTaskList">+ Task</button>`)}
-
+      `<button class="btn" id="btnXlRekap">Unduh Excel</button><button class="btn pri" id="btnNewTaskList">+ Task</button>`)}
     <div class="toolbar">
-      <input type="search" id="fSearch" value="${esc(filters.search)}" placeholder="Cari task, PIC, area, pekerjaan...">
-      <select id="fArea"><option value="">Semua Area</option>${AREAS.map(a => `<option value="${esc(a)}" ${filters.area === a ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
-      <select id="fStatus"><option value="">Semua Status</option>${JOB_STATUS.map(x => `<option value="${x}" ${filters.status === x ? "selected" : ""}>${x}</option>`).join("")}</select>
-      <select id="fApproval"><option value="">Semua Approval</option>${Object.keys(APV).map(k => `<option value="${k}" ${filters.approval === k ? "selected" : ""}>${APV[k][0]}</option>`).join("")}</select>
-      <select id="fJabatan"><option value="">Semua Jabatan</option>${JABATAN_LIST.map(j => `<option value="${esc(j)}" ${filters.jabatan === j ? "selected" : ""}>${esc(j)}</option>`).join("")}</select>
-      ${isAdmin ? `<select id="fPic"><option value="">Semua PIC</option>${state.users.map(u => `<option value="${esc(u.id)}" ${filters.picId === u.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select>` : ""}
+      <input type="search" id="fSearch" value="${esc(filters.search)}" placeholder="Cari nomor, pekerjaan, PIC...">
+      <select id="fProg"><option value="">Semua progres</option><option value="open" ${filters.prog === "open" ? "selected" : ""}>Belum selesai</option><option value="late" ${filters.prog === "late" ? "selected" : ""}>Ada pekerjaan overdue</option><option value="done" ${filters.prog === "done" ? "selected" : ""}>Selesai</option></select>
+      <select id="fPrio"><option value="">Semua prioritas</option>${prios.map(p => `<option ${filters.prio === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      <select id="fApproval"><option value="">Semua dokumen</option>${Object.keys(REL).map(k => `<option value="${k}" ${filters.approval === k ? "selected" : ""}>${REL[k][0]}</option>`).join("")}</select>
       ${filters.dueMode ? `<span class="tag">${filters.dueMode === "late" ? "Overdue" : "Hampir overdue"}</span>` : ""}
-      <button class="btn sm" id="btnResetFilter">Reset</button>
+      ${(filters.search || filters.prog || filters.prio || filters.approval || filters.dueMode || filters.status || filters.area) ? `<button class="btn sm" id="btnResetFilter">Hapus filter</button>` : ""}
     </div>
-
-    ${isAdmin && selIds.size ? `<div class="selbar"><span>${selIds.size} task dipilih</span><button class="btn sm pri" id="btnBulkOk">Setujui</button><button class="btn sm" id="btnBulkNo">Tolak</button><button class="btn sm" id="btnBulkClear">Batal pilih</button></div>` : ""}
-
     <div class="card" style="overflow:auto">
       <table class="tbl">
-        <thead><tr>
-          ${isAdmin ? `<th class="ck"><input type="checkbox" id="chkAllRows" ${allSel ? "checked" : ""}></th>` : ""}
-          <th>No. Task</th><th>Tanggal</th><th>Pekerjaan</th><th>Area</th><th>PIC</th><th>Due Date</th><th>Progres</th><th>Status</th><th>Approval</th><th></th>
-        </tr></thead>
+        <thead><tr><th>No. Task</th><th>Tanggal</th><th>Pekerjaan</th><th>Area</th><th>Prioritas</th><th>PIC</th><th>Progres</th><th>Dokumen</th><th></th></tr></thead>
         <tbody>
-          ${tasks.length ? tasks.map(t => { const p = jobProg(t); return `
+          ${tasks.length ? tasks.map(t => { const p = jobProg(t), od = jobsOf(t).some(j => jobSched(j) === "Overdue"); return `
             <tr>
-              ${isAdmin ? `<td class="ck"><input type="checkbox" data-sel="${esc(t.id)}" ${selIds.has(t.id) ? "checked" : ""}></td>` : ""}
               <td><button class="lnk" data-gojob="${esc(t.id)}" title="Buka rekap pekerjaan task ini">#${esc(t.no)}</button></td>
               <td class="mono small">${esc(t.taskDate || "-")}</td>
-              <td><div class="t">${esc(t.title)}</div>${t.action ? `<div class="sub">Follow up / Action: ${esc(t.action)}</div>` : ""}</td>
+              <td><div class="t">${esc(t.title)}</div>${t.action ? `<div class="sub">${esc(t.action)}</div>` : ""}<div class="small">Due: <span class="mono">${esc(t.dueDate || "-")}</span> ${renderRemainingBadge(t)}</div></td>
               <td><span class="tag">${esc(t.area || "Central Warehouse")}</span></td>
-              <td>${esc(t.picName)}</td>
-              <td><div class="mono small">${esc(t.dueDate || "-")}</div>${renderRemainingBadge(t)}</td>
-              <td><div class="small">${p.n ? `${p.d}/${p.n} pekerjaan` : "belum dirinci"}</div>${progBar(t)}</td>
-              <td>${renderStatusBadge(t.status)}</td>
-              <td>${apvCell(t)}</td>
-              <td><div class="acts"><button class="btn sm" data-gojob="${esc(t.id)}">Rekap</button><button class="btn sm" data-goform="${esc(t.id)}">Form</button><button class="btn sm" data-edit="${esc(t.id)}">Ubah</button><button class="btn sm danger" data-del="${esc(t.id)}">Hapus</button></div></td>
-            </tr>`; }).join("") : `<tr><td colspan="${isAdmin ? 11 : 10}" class="empty">Tidak ada task yang sesuai filter.</td></tr>`}
+              <td>${esc(t.priority || "")}</td>
+              <td>${esc(t.picName)}<div class="small">${esc(t.picJabatan || "")}</div></td>
+              <td>${progBar(t)}<div class="small">${p.d}/${p.n} pekerjaan${od ? ' · <b style="color:#dc2626">overdue</b>' : ""}</div></td>
+              <td>${relCell(t)}</td>
+              <td><div class="acts"><button class="btn sm pri" data-upd="${esc(t.id)}">Update</button><button class="btn sm" data-goform="${esc(t.id)}">Form</button><button class="btn sm" data-edit="${esc(t.id)}">Ubah</button><button class="btn sm danger" data-del="${esc(t.id)}">Hapus</button></div></td>
+            </tr>`; }).join("") : `<tr><td colspan="9" class="empty">Tidak ada task yang cocok. Klik "+ Task" untuk membuat yang pertama.</td></tr>`}
         </tbody>
       </table>
-    </div>
-  `;
+    </div>`;
 }
-
+function bindRelEvents() {
+  document.querySelectorAll("[data-rel]").forEach(b => { b.onclick = () => relDoc(b.getAttribute("data-rel")); });
+  document.querySelectorAll("[data-appr]").forEach(b => { b.onclick = () => apprDoc(b.getAttribute("data-appr"), b.getAttribute("data-r")); });
+  document.querySelectorAll("[data-notif]").forEach(b => { b.onclick = () => { const t = state.tasks.find(x => x.id === b.getAttribute("data-notif")); if (t) notifyBox(t); }; });
+}
 function bindTaskListEvents() {
   const mapInput = (id, key) => {
     const el = document.getElementById(id);
     if (!el) return;
     el.onchange = el.oninput = () => { filters[key] = el.value; render(); if (el.type === "search") keepFocus(id); };
   };
-  mapInput("fSearch", "search"); mapInput("fArea", "area"); mapInput("fStatus", "status");
-  mapInput("fApproval", "approval"); mapInput("fJabatan", "jabatan"); mapInput("fPic", "picId");
-  document.getElementById("btnResetFilter").onclick = () => goMaster();
+  mapInput("fSearch", "search"); mapInput("fProg", "prog"); mapInput("fPrio", "prio"); mapInput("fApproval", "approval");
+  const rs = document.getElementById("btnResetFilter"); if (rs) rs.onclick = () => goMaster();
   document.getElementById("btnNewTaskList").onclick = () => openTaskEditor(null);
-
-  const chosen = () => { const all = visibleTasks(); return selIds.size ? all.filter(t => selIds.has(t.id)) : all; };
-  document.getElementById("btnXlRekap").onclick = () => {
-    const l = chosen();
-    exportExcel("master-log-task-" + todayStr(), [["Master Log Task", rekapRows(l)], ["Rekap Pekerjaan", jobRows(l.flatMap(t => jobsOf(t).map((j, i) => ({ t, j, i }))))]]);
-  };
-  document.getElementById("btnPrintRekap").onclick = () => doPrint(paperList(chosen()), "A4 landscape");
-
+  document.getElementById("btnXlRekap").onclick = () => { const l = visibleTasks(); exportExcel("master-log-task-" + todayStr(), [["Master Log Task", taskX(l)], ["Rekap Pekerjaan", jobRows(allJobItems(l))]]); };
   document.querySelectorAll("[data-gojob]").forEach(b => { b.onclick = () => goJob(b.getAttribute("data-gojob")); });
   document.querySelectorAll("[data-goform]").forEach(b => { b.onclick = () => goForm(b.getAttribute("data-goform")); });
   document.querySelectorAll("[data-edit]").forEach(b => { b.onclick = () => { const t = state.tasks.find(x => x.id === b.getAttribute("data-edit")); if (t) openTaskEditor(t); }; });
   document.querySelectorAll("[data-del]").forEach(b => { b.onclick = () => delTask(b.getAttribute("data-del")); });
-  document.querySelectorAll("[data-sel]").forEach(cb => {
-    cb.onchange = () => { const id = cb.getAttribute("data-sel"); if (cb.checked) selIds.add(id); else selIds.delete(id); render(); };
+  document.querySelectorAll("[data-upd]").forEach(b => { b.onclick = () => openUpd(b.getAttribute("data-upd")); });
+  bindRelEvents();
+}
+
+/* ---------- update progres (dari Master Log) ---------- */
+let UPD = null;
+function openUpd(tid) { UPD = { tid, ed: {} }; renderUpd(); }
+function renderUpd() {
+  const t = state.tasks.find(x => x.id === UPD.tid); if (!t) return;
+  const dlg = document.getElementById("dlg");
+  const js = jobsOf(t).map(j => ({ ...j, ...(UPD.ed[j.id] || {}) }));
+  dlg.innerHTML = `<div class="dh"><h3>Update progres · #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Batal</button></div>
+    <div class="db"><div class="small" style="margin-bottom:8px">${esc(t.title)}</div>
+    <div style="overflow:auto"><table class="tbl dg"><thead><tr><th>Pekerjaan</th><th>Status</th><th>Selesai oleh</th><th>Tgl selesai</th><th>Hasil pekerjaan</th></tr></thead><tbody>
+    ${js.map(j => `<tr><td style="min-width:160px">${esc(j.poin)}<div class="small">${esc(j.pelaksana || "")}${j.rfu ? " · target " + esc(j.rfu) : ""}</div></td>
+      <td><select data-u="${esc(j.id)}.status">${JOB_STATUS.map(x => `<option ${x === j.status ? "selected" : ""}>${x}</option>`).join("")}</select></td>
+      <td><input data-u="${esc(j.id)}.doneBy" value="${esc(j.doneBy || "")}" placeholder="bisa lebih dari 1 orang"></td>
+      <td><input type="date" data-u="${esc(j.id)}.doneDate" value="${esc(j.doneDate || "")}"></td>
+      <td style="min-width:170px"><input data-u="${esc(j.id)}.hasil" value="${esc(j.hasil || "")}"></td></tr>`).join("") || `<tr><td colspan="5" class="empty">Task ini belum punya pekerjaan. Tambahkan lewat Rekap Pekerjaan.</td></tr>`}
+    </tbody></table></div></div>
+    <div class="df"><button class="btn" id="uAll">Tandai semua selesai</button><span style="flex:1"></span><button class="btn pri" id="uSave">Simpan</button></div>`;
+  if (!dlg.open) dlg.showModal();
+  document.getElementById("closeDlg").onclick = () => { UPD = null; dlg.close(); };
+  document.querySelectorAll("[data-u]").forEach(el => {
+    el.onchange = () => {
+      const [jid, k] = el.getAttribute("data-u").split(".");
+      const cur = { ...jobsOf(t).find(x => x.id === jid), ...(UPD.ed[jid] || {}) };
+      const ed = { ...(UPD.ed[jid] || {}), [k]: el.value };
+      if (k === "status") { if (el.value === "Done") { if (!cur.doneDate) ed.doneDate = todayStr(); if (!cur.doneBy) ed.doneBy = cur.pelaksana || cur.pic || ""; } else { ed.doneDate = ""; ed.doneBy = ""; } }
+      UPD.ed[jid] = ed;
+      if (k === "status") renderUpd();
+    };
   });
-  const all = document.getElementById("chkAllRows");
-  if (all) all.onchange = () => { const l = visibleTasks(); if (all.checked) l.forEach(t => selIds.add(t.id)); else l.forEach(t => selIds.delete(t.id)); render(); };
-  document.querySelectorAll("[data-apv]").forEach(b => { b.onclick = () => setApproval([b.getAttribute("data-id")], b.getAttribute("data-apv")); });
-  const bulk = (btn, status, label) => { const el = document.getElementById(btn); if (el) el.onclick = () => { if (confirm(`${label} ${selIds.size} task terpilih?`)) setApproval([...selIds], status); }; };
-  bulk("btnBulkOk", "Approved", "Setujui"); bulk("btnBulkNo", "Rejected", "Tolak");
-  const clr = document.getElementById("btnBulkClear"); if (clr) clr.onclick = () => { selIds = new Set(); render(); };
+  document.getElementById("uAll").onclick = () => {
+    jobsOf(t).forEach(j => { const cur = { ...j, ...(UPD.ed[j.id] || {}) }; UPD.ed[j.id] = { ...(UPD.ed[j.id] || {}), status: "Done", doneDate: cur.doneDate || todayStr(), doneBy: cur.doneBy || cur.pelaksana || cur.pic || "" }; });
+    renderUpd();
+  };
+  document.getElementById("uSave").onclick = () => {
+    const n = Object.keys(UPD.ed).length;
+    if (!n) { toast("Tidak ada perubahan."); UPD = null; dlg.close(); return; }
+    jobsOf(t).forEach(j => { const e = UPD.ed[j.id]; if (e) Object.assign(j, e, { doneDate: e.doneDate === "" ? null : (e.doneDate ?? j.doneDate) }); });
+    addLog(t, "Progres diperbarui"); syncTaskStatus(t); saveState(); UPD = null; dlg.close(); toast("Progres diperbarui."); render();
+  };
 }
 
 /* ---------- REKAP PEKERJAAN ---------- */
-let jf = { q: "", task: "", pic: "", stat: "" };
+let jf = { q: "", task: "", area: "", stat: "", pel: "" };
 let DR = { open: false, task: "", rows: [] };
-const blankJob = () => ({ uraian: "", pic: "", divisi: "", status: "Progress", rfu: "", catatan: "" });
+const blankJob = () => ({ poin: "", uraian: "", pic: "", pelaksana: "", durasi: "", status: "Progress", rfu: "" });
 function jobItems() {
   const q = (jf.q || "").trim().toLowerCase();
-  const out = [];
-  baseTasks().forEach(t => jobsOf(t).forEach((j, i) => out.push({ t, j, i })));
-  return out.filter(({ t, j }) => {
+  return allJobItems(baseTasks()).filter(({ t, j }) => {
     if (jf.task && t.id !== jf.task) return false;
-    if (jf.pic && (j.pic || t.picName) !== jf.pic) return false;
+    if (jf.area && (t.area || "Central Warehouse") !== jf.area) return false;
     if (jf.stat === "__open") { if (j.status === "Done") return false; }
     else if (jf.stat === "__late") { if (jobSched(j) !== "Overdue") return false; }
     else if (jf.stat && j.status !== jf.stat) return false;
-    return !q || [t.no, t.title, j.uraian, j.pic, j.divisi, j.catatan].join(" ").toLowerCase().includes(q);
+    if (jf.pel && !splitN(j.pelaksana).includes(jf.pel)) return false;
+    return !q || [t.no, t.title, j.poin, j.uraian, j.pelaksana, j.pic, t.area].join(" ").toLowerCase().includes(q);
   }).sort((a, b) => (b.t.no - a.t.no) || (a.i - b.i));
 }
+const splitN = s => String(s || "").split(/[,;&]/).map(x => x.trim()).filter(Boolean);
+const addName = (cur, n) => { const a = splitN(cur); if (n && !a.some(x => x.toLowerCase() === n.toLowerCase())) a.push(n); return a.join(", "); };
+const pelList = () => state.users.map(u => u.name);
 function draftGrid() {
   if (!DR.open) return "";
   const tl = baseTasks().slice().sort((a, b) => b.no - a.no);
@@ -1543,64 +1580,64 @@ function draftGrid() {
   const inp = (i, k, a = "") => `<input data-dr="${i}.${k}" value="${esc(DR.rows[i][k] ?? "")}" ${a}>`;
   return `<div class="card pad" style="margin-bottom:14px">
     <div class="sect"><span>Lembar isi pekerjaan</span></div>
-    <div class="toolbar">
-      <label class="fl" style="margin:0">No. Task</label>
+    <div class="toolbar"><label class="fl" style="margin:0">No. Task</label>
       <select id="drTask" style="max-width:480px"><option value="">Pilih task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === DR.task ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
-      ${t ? `<span class="small">PIC task: <b>${esc(t.picName)}</b> · ${esc(t.area || "")}</span>` : ""}
-    </div>
-    <div style="overflow:auto"><table class="tbl dg"><thead><tr><th>#</th><th>Uraian pekerjaan *</th><th>PIC</th><th>Divisi follow up</th><th>Status</th><th>Target selesai</th><th>Catatan</th><th></th></tr></thead><tbody>
-      ${DR.rows.map((r, i) => `<tr><td>${i + 1}</td><td style="min-width:240px">${inp(i, "uraian")}</td><td>${inp(i, "pic", 'list="dlPic"')}</td><td>${inp(i, "divisi")}</td>
+      ${t ? `<span class="small">${esc(t.area || "")} · PIC: ${esc(t.picName || "")}</span>` : ""}</div>
+    <div style="overflow:auto"><table class="tbl dg"><thead><tr><th>#</th><th>Pekerjaan *</th><th>Uraian aktivitas</th><th>PIC</th><th>Pelaksana</th><th>Jam</th><th>Status</th><th>Target selesai</th><th></th></tr></thead><tbody>
+      ${DR.rows.map((r, i) => `<tr><td>${i + 1}</td><td style="min-width:170px">${inp(i, "poin")}</td><td style="min-width:220px">${inp(i, "uraian")}</td>
+        <td>${inp(i, "pic", 'list="dlPic"')}</td>
+        <td>${inp(i, "pelaksana", 'placeholder="pisahkan dengan koma"')}<select data-addpel="${i}" style="margin-top:3px"><option value="">+ tambah pelaksana</option>${pelList().map(x => `<option>${esc(x)}</option>`).join("")}</select></td>
+        <td style="width:70px">${inp(i, "durasi", 'type="number" step="0.25"')}</td>
         <td><select data-dr="${i}.status">${JOB_STATUS.map(x => `<option ${x === r.status ? "selected" : ""}>${x}</option>`).join("")}</select></td>
-        <td>${inp(i, "rfu", 'type="date"')}</td><td style="min-width:180px">${inp(i, "catatan")}</td><td><button class="btn sm" data-drdel="${i}">&times;</button></td></tr>`).join("")}
+        <td>${inp(i, "rfu", 'type="date"')}</td><td><button class="btn sm danger" data-drdel="${i}">&times;</button></td></tr>`).join("")}
     </tbody></table></div>
-    <datalist id="dlPic">${state.users.map(u => `<option value="${esc(u.name)}">`).join("")}</datalist>
-    <div class="acts" style="margin-top:10px">
-      <button class="btn" id="drAdd">+ Baris</button><button class="btn" id="drAdd5">+ 5 baris</button>
-      <span class="small">Bisa tempel (paste) banyak baris dari Excel ke kolom Uraian. Urutan kolom: Uraian, PIC, Divisi, Status, Target, Catatan.</span>
-      <span style="flex:1"></span><button class="btn" id="drClose">Tutup</button><button class="btn pri" id="drSave">Simpan semua</button>
-    </div></div>`;
+    <datalist id="dlPic">${pelList().map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+    <div class="acts" style="margin-top:10px"><button class="btn" id="drAdd">+ Baris</button><button class="btn" id="drAdd5">+ 5 baris</button>
+      <span class="small">Bisa tempel (paste) banyak baris dari Excel ke kolom Pekerjaan. Urutan kolom: Pekerjaan, Uraian, PIC, Pelaksana, Jam, Status, Target.</span>
+      <span style="flex:1"></span><button class="btn" id="drClose">Tutup</button><button class="btn pri" id="drSave">Simpan semua</button></div></div>`;
 }
 function renderJobs() {
   const items = jobItems();
   const sel = jf.task ? baseTasks().find(t => t.id === jf.task) : null;
   const tl = baseTasks().slice().sort((a, b) => b.no - a.no);
-  const pics = [...new Set(baseTasks().flatMap(t => jobsOf(t).map(j => j.pic || t.picName)).filter(Boolean))].sort();
-  const nDone = items.filter(x => x.j.status === "Done").length;
+  const jam = items.reduce((a, x) => a + (+x.j.durasi || 0), 0);
+  const nf = v => String(Math.round(v * 100) / 100).replace(".", ",");
   return `
-    ${pgHead("Rekap Pekerjaan", `${items.length} pekerjaan · ${nDone} selesai`, `<button class="btn" id="btnXlJob">Unduh Excel</button><button class="btn pri" id="btnOpenDraft">+ Pekerjaan (tabel)</button>`)}
+    ${pgHead("Rekap Pekerjaan", `${items.length} pekerjaan · ${nf(jam)} jam`, `<button class="btn" id="btnXlJob">Unduh Excel</button><button class="btn pri" id="btnOpenDraft">+ Pekerjaan (tabel)</button>`)}
+    ${sel ? `<div class="card pad" style="margin-bottom:12px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <div style="min-width:240px;flex:1"><div class="mono"><b>#${esc(sel.no)}</b></div><div>${esc(sel.title)}</div><div class="small">${esc(sel.area || "")} · PIC: ${esc(sel.picName || "-")} · ${esc(sel.taskDate || "")}</div></div>
+      <div style="min-width:200px">${progBar(sel)}<div class="small">${jobProg(sel).d}/${jobProg(sel).n} pekerjaan selesai</div></div>
+      <button class="btn" data-goform="${esc(sel.id)}">Form Task</button><button class="btn pri" data-upd="${esc(sel.id)}">Update progres</button><button class="btn" id="btnAllTask">Semua Task</button></div></div>` : ""}
     ${draftGrid()}
-    ${sel ? `<div class="card pad" style="margin-bottom:12px"><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-      <div style="min-width:220px;flex:1"><div class="mono"><b>#${esc(sel.no)}</b></div><div style="font-weight:600">${esc(sel.title)}</div><div class="small">${esc(sel.area || "")} · PIC: ${esc(sel.picName || "-")} · Due ${esc(sel.dueDate || "-")}</div></div>
-      <div style="min-width:200px">${renderStatusBadge(sel.status)} ${apvPill(sel)}<div style="margin-top:6px">${progBar(sel)}</div></div>
-      <button class="btn" id="btnToForm">Buka Form Task List</button></div></div>` : ""}
     <div class="toolbar">
-      <input type="search" id="jQ" value="${esc(jf.q)}" placeholder="Cari uraian, catatan, divisi...">
-      <select id="jTask" style="max-width:300px"><option value="">Semua task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === jf.task ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 50))}</option>`).join("")}</select>
-      <select id="jPic"><option value="">Semua PIC</option>${pics.map(p => `<option ${p === jf.pic ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      <input type="search" id="jQ" value="${esc(jf.q)}" placeholder="Cari pekerjaan, uraian, task...">
+      <select id="jTask" style="max-width:280px"><option value="">Semua Task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === jf.task ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 50))}</option>`).join("")}</select>
+      <select id="jArea"><option value="">Semua area</option>${AREAS.map(a => `<option ${a === jf.area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
       <select id="jStat"><option value="">Semua status</option><option value="__open" ${jf.stat === "__open" ? "selected" : ""}>Belum selesai (semua)</option><option value="__late" ${jf.stat === "__late" ? "selected" : ""}>Overdue</option>${JOB_STATUS.map(x => `<option ${x === jf.stat ? "selected" : ""}>${x}</option>`).join("")}</select>
-      ${(jf.q || jf.task || jf.pic || jf.stat) ? `<button class="btn sm" id="jReset">Hapus filter</button>` : ""}
+      <select id="jPel"><option value="">Semua pelaksana</option>${pelList().map(p => `<option ${p === jf.pel ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+      ${(jf.q || jf.task || jf.area || jf.stat || jf.pel) ? `<button class="btn sm" id="jReset">Hapus filter</button>` : ""}
     </div>
     <div class="card" style="overflow:auto"><table class="tbl">
-      <thead><tr><th>No. Task</th><th>Uraian Pekerjaan</th><th>PIC / Divisi</th><th>Status</th><th>Target</th><th>Jadwal</th><th>Selesai oleh</th><th>Tgl selesai</th><th>Catatan</th><th></th></tr></thead>
-      <tbody>${items.length ? items.map(({ t, j, i }) => `<tr>
-        <td><button class="lnk" data-gojob="${esc(t.id)}">#${esc(t.no)}</button><div class="small" style="max-width:190px">${esc(t.title)}</div></td>
-        <td>${esc(j.uraian)}</td>
-        <td>${esc(j.pic || t.picName || "")}<div class="small">${esc(j.divisi || "")}</div></td>
+      <thead><tr><th>No. Task</th><th>Area</th><th>Pekerjaan</th><th>Uraian aktivitas</th><th>Pelaksana / PIC</th><th>Jam</th><th>Status</th><th>Target</th><th>Jadwal</th><th>Selesai oleh</th><th>Tgl selesai</th><th>Hasil / catatan</th><th></th></tr></thead>
+      <tbody>${items.length ? items.map(({ t, j }) => `<tr>
+        <td><button class="lnk" data-gojob="${esc(t.id)}">#${esc(t.no)}</button></td>
+        <td>${esc(t.area || "")}</td><td>${esc(j.poin)}</td><td>${esc(j.uraian || "")}</td>
+        <td>${esc(j.pelaksana || "")}<div class="small">${esc(j.pic || "")}</div></td>
+        <td class="mono">${j.durasi === "" || j.durasi == null ? "" : nf(+j.durasi)}</td>
         <td><select class="jst" data-jstat="${esc(t.id)}|${esc(j.id)}">${JOB_STATUS.map(x => `<option ${x === j.status ? "selected" : ""}>${x}</option>`).join("")}</select></td>
-        <td class="mono small">${esc(j.rfu || "-")}</td><td>${schedPill(j)}</td>
-        <td>${esc(j.doneBy || "")}</td><td class="mono small">${esc(j.doneDate || "")}</td><td>${esc(j.catatan || "")}</td>
+        <td class="mono small">${esc(j.rfu || "")}</td><td>${schedPill(j)}</td><td>${esc(j.doneBy || "")}</td><td class="mono small">${esc(j.doneDate || "")}</td>
+        <td>${esc(j.hasil || "")}${j.catatan ? `<div class="small">${esc(j.catatan)}</div>` : ""}</td>
         <td><div class="acts"><button class="btn sm" data-jedit="${esc(t.id)}|${esc(j.id)}">Ubah</button><button class="btn sm danger" data-jdel="${esc(t.id)}|${esc(j.id)}">Hapus</button></div></td>
-      </tr>`).join("") : `<tr><td colspan="10" class="empty">Belum ada pekerjaan. Pilih task lalu klik "+ Pekerjaan (tabel)".</td></tr>`}</tbody>
+      </tr>`).join("") : `<tr><td colspan="13" class="empty">Tidak ada pekerjaan yang cocok.</td></tr>`}</tbody>
     </table></div>`;
 }
 function setJobStatus(tid, jid, status) {
   const t = state.tasks.find(x => x.id === tid); if (!t) return;
   const j = jobsOf(t).find(x => x.id === jid); if (!j) return;
   j.status = status;
-  if (status === "Done") { j.doneDate = todayStr(); j.doneBy = currentUser.name; } else { j.doneDate = null; j.doneBy = ""; }
-  addLog(t, `Pekerjaan "${j.uraian}" → ${status}`);
-  const before = t.status; syncTaskStatus(t);
-  saveState();
+  if (status === "Done") { j.doneDate = todayStr(); if (!j.doneBy) j.doneBy = j.pelaksana || currentUser.name; } else { j.doneDate = null; j.doneBy = ""; }
+  addLog(t, `Pekerjaan "${j.poin}" → ${status}`);
+  const before = t.status; syncTaskStatus(t); saveState();
   toast(before !== t.status ? `Status task #${t.no} otomatis menjadi ${t.status}.` : "Progres diperbarui.");
   render();
 }
@@ -1608,87 +1645,93 @@ function openJobEditor(tid, jid) {
   const t = state.tasks.find(x => x.id === tid); if (!t) return;
   const j = jobsOf(t).find(x => x.id === jid); if (!j) return;
   const dlg = document.getElementById("dlg");
-  dlg.innerHTML = `
-    <div class="dh"><h3>Ubah pekerjaan · #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+  const fld = (id, label, val, extra = "", full = false) => `<div ${full ? 'class="full"' : ""}><label class="fl">${label}</label><input id="${id}" value="${esc(val ?? "")}" ${extra}></div>`;
+  dlg.innerHTML = `<div class="dh"><h3>Ubah pekerjaan · #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
     <form id="jForm"><div class="db f">
-      <div class="full"><label class="fl">Uraian pekerjaan</label><input id="eU" value="${esc(j.uraian)}" required></div>
-      <div><label class="fl">PIC</label><input id="eP" value="${esc(j.pic || "")}" list="dlPic2"><datalist id="dlPic2">${state.users.map(u => `<option value="${esc(u.name)}">`).join("")}</datalist></div>
-      <div><label class="fl">Divisi follow up</label><input id="eD" value="${esc(j.divisi || "")}"></div>
+      ${fld("eK", "Pekerjaan *", j.poin, "required", true)}${fld("eU", "Uraian aktivitas", j.uraian, "", true)}
+      ${fld("eP", "PIC", j.pic, 'list="dlPic2"')}${fld("eT", "Pelaksana", j.pelaksana, 'list="dlPic2" placeholder="pisahkan dengan koma"')}
+      <datalist id="dlPic2">${pelList().map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      ${fld("eJ", "Jam", j.durasi, 'type="number" step="0.25"')}
       <div><label class="fl">Status</label><select id="eS">${JOB_STATUS.map(x => `<option ${x === j.status ? "selected" : ""}>${x}</option>`).join("")}</select></div>
-      <div><label class="fl">Target selesai</label><input type="date" id="eR" value="${esc(j.rfu || "")}"></div>
-      <div class="full"><label class="fl">Catatan / info penting</label><textarea id="eC">${esc(j.catatan || "")}</textarea></div>
+      ${fld("eR", "Target selesai", j.rfu, 'type="date"')}${fld("eB", "Selesai oleh", j.doneBy)}${fld("eD", "Tgl selesai", j.doneDate, 'type="date"')}
+      ${fld("eH", "Hasil pekerjaan", j.hasil, "", true)}
+      <div class="full"><label class="fl">Catatan</label><textarea id="eC">${esc(j.catatan || "")}</textarea></div>
     </div><div class="df"><button type="submit" class="btn pri">Simpan</button></div></form>`;
   dlg.showModal();
   document.getElementById("closeDlg").onclick = () => dlg.close();
   document.getElementById("jForm").onsubmit = e => {
     e.preventDefault();
-    j.uraian = document.getElementById("eU").value.trim();
-    j.pic = document.getElementById("eP").value.trim();
-    j.divisi = document.getElementById("eD").value.trim();
-    j.rfu = document.getElementById("eR").value;
-    j.catatan = document.getElementById("eC").value.trim();
+    const v = id => document.getElementById(id).value.trim();
+    j.poin = v("eK"); j.uraian = v("eU"); j.pic = v("eP"); j.pelaksana = v("eT"); j.durasi = v("eJ") === "" ? "" : +v("eJ");
+    j.rfu = v("eR"); j.hasil = v("eH"); j.catatan = v("eC");
     const ns = document.getElementById("eS").value;
-    if (ns !== j.status) { j.status = ns; if (ns === "Done") { j.doneDate = todayStr(); j.doneBy = currentUser.name; } else { j.doneDate = null; j.doneBy = ""; } }
-    addLog(t, `Pekerjaan "${j.uraian}" diubah`);
-    syncTaskStatus(t); saveState(); dlg.close(); toast("Pekerjaan tersimpan."); render();
+    if (ns !== j.status && ns === "Done" && !v("eD")) { j.doneDate = todayStr(); j.doneBy = v("eB") || j.pelaksana || currentUser.name; }
+    else if (ns !== "Done") { j.doneDate = null; j.doneBy = ""; }
+    else { j.doneDate = v("eD") || j.doneDate; j.doneBy = v("eB"); }
+    j.status = ns;
+    addLog(t, `Pekerjaan "${j.poin}" diubah`); syncTaskStatus(t); saveState(); dlg.close(); toast("Pekerjaan tersimpan."); render();
   };
 }
 function saveDraft() {
   const t = state.tasks.find(x => x.id === DR.task);
   if (!t) { toast("Pilih No. Task dulu."); return; }
-  const has = r => ["uraian", "pic", "divisi", "rfu", "catatan"].some(k => String(r[k] || "").trim());
-  if (DR.rows.some(r => has(r) && !String(r.uraian || "").trim())) { toast("Ada baris yang kolom Uraian-nya kosong."); return; }
-  const add = DR.rows.filter(r => String(r.uraian || "").trim());
+  const has = r => ["poin", "uraian", "pic", "pelaksana", "durasi", "rfu"].some(k => String(r[k] ?? "").trim() !== "");
+  if (DR.rows.some(r => has(r) && !String(r.poin || "").trim())) { toast("Ada baris yang kolom Pekerjaan-nya kosong."); return; }
+  const add = DR.rows.filter(r => String(r.poin || "").trim());
   if (!add.length) { toast("Isi minimal satu pekerjaan."); return; }
   const today = todayStr();
   add.forEach(r => {
     const done = r.status === "Done";
-    jobsOf(t).push({ id: "j-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), uraian: r.uraian.trim(), pic: (r.pic || "").trim() || t.picName || "", divisi: (r.divisi || "").trim(), status: r.status || "Progress", rfu: r.rfu || "", catatan: (r.catatan || "").trim(), doneDate: done ? today : null, doneBy: done ? currentUser.name : "" });
+    jobsOf(t).push({ id: "j-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6), poin: r.poin.trim(), uraian: String(r.uraian || "").trim(), pic: String(r.pic || "").trim() || t.picName || "", pelaksana: String(r.pelaksana || "").trim(), durasi: r.durasi === "" || r.durasi == null ? "" : +r.durasi, status: r.status || "Progress", rfu: r.rfu || "", hasil: "", catatan: "", doneDate: done ? today : null, doneBy: done ? (String(r.pelaksana || "").trim() || currentUser.name) : "" });
   });
   addLog(t, `${add.length} pekerjaan ditambahkan`);
   syncTaskStatus(t); saveState();
-  jf = { q: "", task: t.id, pic: "", stat: "" };
+  jf = { q: "", task: t.id, area: "", stat: "", pel: "" };
   DR.rows = [blankJob(), blankJob(), blankJob()];
   toast(`${add.length} pekerjaan disimpan ke #${t.no}.`); render();
 }
-function parseDateIn(v) { v = String(v || "").trim(); let m = v.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; }
+function parseDateIn(v) { v = String(v || "").trim(); const m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; }
 function bindJobEvents() {
   const q = document.getElementById("jQ"); q.oninput = () => { jf.q = q.value; render(); keepFocus("jQ"); };
-  [["jTask", "task"], ["jPic", "pic"], ["jStat", "stat"]].forEach(([id, k]) => { const e = document.getElementById(id); e.onchange = () => { jf[k] = e.value; render(); }; });
-  const rs = document.getElementById("jReset"); if (rs) rs.onclick = () => { jf = { q: "", task: "", pic: "", stat: "" }; render(); };
-  const tf = document.getElementById("btnToForm"); if (tf) tf.onclick = () => goForm(jf.task);
+  [["jTask", "task"], ["jArea", "area"], ["jStat", "stat"], ["jPel", "pel"]].forEach(([id, k]) => { const e = document.getElementById(id); e.onchange = () => { jf[k] = e.value; render(); }; });
+  const rs = document.getElementById("jReset"); if (rs) rs.onclick = () => { jf = { q: "", task: "", area: "", stat: "", pel: "" }; render(); };
+  const all = document.getElementById("btnAllTask"); if (all) all.onclick = () => { jf.task = ""; render(); };
   document.getElementById("btnXlJob").onclick = () => exportExcel("rekap-pekerjaan-" + todayStr(), [["Rekap Pekerjaan", jobRows(jobItems())]]);
   document.getElementById("btnOpenDraft").onclick = () => { DR.open = true; if (!DR.task) DR.task = jf.task || ""; if (!DR.rows.length) DR.rows = [blankJob(), blankJob(), blankJob()]; render(); };
   document.querySelectorAll("[data-gojob]").forEach(b => { b.onclick = () => goJob(b.getAttribute("data-gojob")); });
+  document.querySelectorAll("[data-goform]").forEach(b => { b.onclick = () => goForm(b.getAttribute("data-goform")); });
+  document.querySelectorAll("[data-upd]").forEach(b => { b.onclick = () => openUpd(b.getAttribute("data-upd")); });
   document.querySelectorAll("[data-jstat]").forEach(sl => { sl.onchange = () => { const [a, b] = sl.getAttribute("data-jstat").split("|"); setJobStatus(a, b, sl.value); }; });
   document.querySelectorAll("[data-jedit]").forEach(b => { b.onclick = () => { const [a, c] = b.getAttribute("data-jedit").split("|"); openJobEditor(a, c); }; });
   document.querySelectorAll("[data-jdel]").forEach(b => { b.onclick = () => {
     const [a, c] = b.getAttribute("data-jdel").split("|"); const t = state.tasks.find(x => x.id === a); if (!t) return;
-    const j = jobsOf(t).find(x => x.id === c); if (!j || !confirm(`Hapus pekerjaan "${j.uraian}"?`)) return;
-    t.jobs = jobsOf(t).filter(x => x.id !== c); addLog(t, `Pekerjaan "${j.uraian}" dihapus`); syncTaskStatus(t); saveState(); render();
+    const j = jobsOf(t).find(x => x.id === c); if (!j || !confirm(`Hapus pekerjaan "${j.poin}"?`)) return;
+    t.jobs = jobsOf(t).filter(x => x.id !== c); addLog(t, `Pekerjaan "${j.poin}" dihapus`); syncTaskStatus(t); saveState(); render();
   }; });
   if (!DR.open) return;
   document.getElementById("drTask").onchange = e => { DR.task = e.target.value; render(); };
   document.querySelectorAll("[data-dr]").forEach(el => {
     const [i, k] = el.getAttribute("data-dr").split(".");
     el.oninput = el.onchange = () => { DR.rows[+i][k] = el.value; };
-    if (k === "uraian") el.onpaste = ev => {
+    if (k === "poin") el.onpaste = ev => {
       const txt = (ev.clipboardData || window.clipboardData).getData("text");
       if (!/[\n\t]/.test(txt.trim())) return;
       ev.preventDefault();
-      const cols = ["uraian", "pic", "divisi", "status", "rfu", "catatan"];
+      const cols = ["poin", "uraian", "pic", "pelaksana", "durasi", "status", "rfu"];
       txt.replace(/\r/g, "").split("\n").filter(l => l.trim()).forEach((line, n) => {
         const row = DR.rows[+i + n] || (DR.rows[+i + n] = blankJob());
         line.split("\t").forEach((cell, ci) => {
           const key = cols[ci]; if (!key) return;
           if (key === "status") row.status = JOB_STATUS.find(x => x.toLowerCase() === cell.trim().toLowerCase()) || "Progress";
           else if (key === "rfu") row.rfu = parseDateIn(cell);
+          else if (key === "durasi") row.durasi = cell.trim().replace(",", ".");
           else row[key] = cell.trim();
         });
       });
       render();
     };
   });
+  document.querySelectorAll("[data-addpel]").forEach(sl => { sl.onchange = () => { const i = +sl.getAttribute("data-addpel"); DR.rows[i].pelaksana = addName(DR.rows[i].pelaksana, sl.value); render(); }; });
   document.querySelectorAll("[data-drdel]").forEach(b => { b.onclick = () => { DR.rows.splice(+b.getAttribute("data-drdel"), 1); if (!DR.rows.length) DR.rows = [blankJob()]; render(); }; });
   document.getElementById("drAdd").onclick = () => { DR.rows.push(blankJob()); render(); };
   document.getElementById("drAdd5").onclick = () => { for (let n = 0; n < 5; n++) DR.rows.push(blankJob()); render(); };
@@ -1701,25 +1744,25 @@ function renderForm() {
   const tl = baseTasks().slice().sort((a, b) => b.no - a.no);
   if (!tl.some(t => t.id === selTaskId)) selTaskId = tl[0] ? tl[0].id : "";
   const t = tl.find(x => x.id === selTaskId);
-  const isAdmin = currentUser.role === "admin";
-  const bar = `<div class="toolbar noprint">
+  const head = pgHead("Form Task List", "Lembar kerja untuk dicetak 3 rangkap dan ditempel di area kerja");
+  if (!t) return head + `<div class="card empty">Belum ada task. Buat dulu di Master Log Task.</div>`;
+  return `${head}<div class="toolbar noprint">
     <select id="fmTask" style="max-width:460px">${tl.map(x => `<option value="${esc(x.id)}" ${x.id === selTaskId ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
     <select id="fmPaper">${Object.keys(PAPERS).map(k => `<option value="${k}" ${k === paperKey() ? "selected" : ""}>${PAPERS[k].l}</option>`).join("")}</select>
     <button class="btn pri" id="fmPrint">Cetak langsung</button><button class="btn" id="fmFile">Unduh file</button><button class="btn" id="fmXl">Unduh Excel</button>
-    ${t ? `<span style="flex:1"></span>${apvPill(t)}${isAdmin ? (apvOf(t) === "Pending" ? `<button class="btn sm pri" data-fapv="Approved">Setujui</button><button class="btn sm" data-fapv="Rejected">Tolak</button>` : `<button class="btn sm" data-fapv="Pending">Buka lagi</button>`) : ""}` : ""}
-  </div>`;
-  return `${pgHead("Form Task List", "Lembar kerja task untuk dicetak dan ditandatangani")}${bar}${t ? paperTask(t) : `<div class="card empty">Belum ada task. Buat dulu di Master Log Task.</div>`}`;
+  </div>
+  <div class="card pad noprint" style="margin-bottom:12px">${relCell(t)}</div>
+  ${paperTask(t)}`;
 }
 function bindFormEvents() {
-  const tl = baseTasks();
-  const t = tl.find(x => x.id === selTaskId);
-  document.getElementById("fmTask").onchange = e => { selTaskId = e.target.value; render(); };
-  document.getElementById("fmPaper").onchange = e => { try { localStorage.setItem("tmw_paper", e.target.value); } catch (x) {} render(); };
+  const t = baseTasks().find(x => x.id === selTaskId);
+  const ft = document.getElementById("fmTask"); if (ft) ft.onchange = e => { selTaskId = e.target.value; render(); };
+  const fp = document.getElementById("fmPaper"); if (fp) fp.onchange = e => { try { localStorage.setItem("tmw_paper", e.target.value); } catch (x) {} render(); };
   if (!t) return;
   document.getElementById("fmPrint").onclick = () => doPrint(paperTask(t));
   document.getElementById("fmFile").onclick = () => downloadHtml(`Task ${t.no}`, paperTask(t));
-  document.getElementById("fmXl").onclick = () => exportExcel(`task-${t.no}-${todayStr()}`, [["Rekap Pekerjaan", jobRows(jobsOf(t).map((j, i) => ({ t, j, i })))], ["Task", rekapRows([t])]]);
-  document.querySelectorAll("[data-fapv]").forEach(b => { b.onclick = () => setApproval([t.id], b.getAttribute("data-fapv")); });
+  document.getElementById("fmXl").onclick = () => exportExcel(`task-${t.no}-${todayStr()}`, [["Rekap Pekerjaan", jobRows(allJobItems([t]))], ["Task", taskX([t])]]);
+  bindRelEvents();
 }
 
 /* ============================================================
@@ -2232,6 +2275,10 @@ function renderNotifications() {
           <label class="fl">Batas "Hampir Overdue" (hari sebelum due date)</label>
           <input type="number" id="cfgNearDays" min="1" max="30" value="${REMINDER_CONFIG.nearDueDays}">
         </div>
+        <div>
+          <label class="fl">Nomor WA tujuan notifikasi rilis task (kosong = pilih kontak sendiri)</label>
+          <input type="tel" id="cfgWaRel" value="${esc(REMINDER_CONFIG.waRelease || "")}" placeholder="08123456789">
+        </div>
         <div style="display:flex;align-items:end">
           <label class="chk"><input type="checkbox" id="cfgAuto" ${REMINDER_CONFIG.autoDaily ? "checked" : ""}><span>Kirim otomatis 1x/hari saat admin membuka aplikasi (butuh webhook)</span></label>
         </div>
@@ -2288,6 +2335,7 @@ function bindNotifEvents() {
     REMINDER_CONFIG.nearDueDays = Math.max(1, parseInt(document.getElementById("cfgNearDays").value, 10) || 2);
     REMINDER_CONFIG.webhookUrl = document.getElementById("cfgWebhook").value.trim();
     REMINDER_CONFIG.autoDaily = document.getElementById("cfgAuto").checked;
+    REMINDER_CONFIG.waRelease = document.getElementById("cfgWaRel").value.trim();
     localStorage.setItem("cw_wa_cfg", JSON.stringify(REMINDER_CONFIG));
     toast("Pengaturan reminder disimpan.");
     render();
