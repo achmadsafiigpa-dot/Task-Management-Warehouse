@@ -215,6 +215,11 @@ label.fl{display:block;font-size:12px;font-weight:600;color:var(--mute);margin-b
 }
 .fab{box-shadow:0 6px 18px rgba(37,99,235,.4);border-radius:999px;padding:12px 18px}
 .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;box-shadow:var(--shadow);font-weight:500;max-width:92vw}
+body header.top{position:sticky;top:0;z-index:20;background:var(--bg);padding-bottom:12px}
+.stickytop{position:sticky;top:var(--hh,60px);z-index:15;background:var(--bg);margin:-24px -26px 0;padding:24px 26px 2px}
+.stickytop .pagehead{margin-bottom:12px}
+.card.stkcard{overflow:visible}
+.tbl.stk th{top:var(--sh,170px);z-index:14}
 @media print{aside.side,header.top,.bnav,.toolbar,.fab{display:none}.mainwrap{margin-left:0}body{background:#fff}}
 
 /* approval */
@@ -749,7 +754,7 @@ function buildReminderMessage(user) {
     ""
   ];
   list.slice(0, MAX).forEach((t, i) => {
-    parts.push(`${i + 1}. #${t.no} ${t.title}`);
+    parts.push(`${i + 1}. ${taskNo(t)} ${t.title}`);
     parts.push(`   Status: ${t.status} | Due: ${t.dueDate || "-"} (${dueText(t)})`);
   });
   if (list.length > MAX) parts.push(`...dan ${list.length - MAX} pekerjaan lainnya.`);
@@ -841,7 +846,7 @@ function visibleTasks() {
   if (filters.search.trim()) {
     const q = filters.search.trim().toLowerCase();
     list = list.filter(t =>
-      String(t.no).includes(q) ||
+      String(t.no).includes(q) || String(t.code || "").toLowerCase().includes(q) ||
       (t.title || "").toLowerCase().includes(q) ||
       (t.detail || "").toLowerCase().includes(q) ||
       (t.action || "").toLowerCase().includes(q) ||
@@ -1140,7 +1145,7 @@ function delTask(id) {
   const t = state.tasks.find(x => x.id === id);
   if (!t) return;
   if (currentUser.role !== "admin" && t.createdBy !== currentUser.id) { toast("Hanya admin atau pembuat task yang dapat menghapus."); return; }
-  if (!confirm(`Hapus task #${t.no} beserta seluruh rekap pekerjaannya?`)) return;
+  if (!confirm(`Hapus task ${taskNo(t)} beserta seluruh rekap pekerjaannya?`)) return;
   state.tasks = state.tasks.filter(x => x.id !== id);
   selIds.delete(id);
   saveState(); toast("Task dihapus."); render();
@@ -1223,7 +1228,7 @@ function renderDashboard() {
         <div class="fu" data-open-task="${esc(t.id)}">
           <div style="display:flex;align-items:center;gap:10px;min-width:0">
             <div class="fu-ava">${esc(initials(t.picName))}</div>
-            <div style="min-width:0"><div class="t">#${esc(t.no)} — ${esc(t.title)}</div><div class="small">${esc(t.picName)} • ${esc(t.area || "")} • Due: <span class="mono">${esc(t.dueDate || "-")}</span></div></div>
+            <div style="min-width:0"><div class="t">${esc(taskNo(t))} — ${esc(t.title)}</div><div class="small">${esc(t.picName)} • ${esc(t.area || "")} • Due: <span class="mono">${esc(t.dueDate || "-")}</span></div></div>
           </div>${renderRemainingBadge(t)}
         </div>`).join("") : `<div class="empty">Tidak ada pekerjaan aktif dengan jatuh tempo.</div>`}</div>`,
         `<button class="lnk" id="btnGoPlan">Plan &amp; Jadwal</button>`)}
@@ -1280,20 +1285,20 @@ let selTaskId = "";
 
 function msgFor(t) {
   const n = jobsOf(t).length;
-  return `*TASK DIRILIS*\nNo. Task: #${t.no}\nTanggal: ${t.taskDate || ""}\nPekerjaan: ${t.title}\nArea: ${t.area || "-"}\nPIC: ${t.picName || "-"}\nDue date: ${t.dueDate || "-"}\nJumlah pekerjaan: ${n}\nDirilis oleh: ${t.relBy || ""}\n${appUrl()}`;
+  return `*TASK DIRILIS*\nNo. Task: ${taskNo(t)}\nTanggal: ${t.taskDate || ""}\nPekerjaan: ${t.title}\nArea: ${t.area || "-"}\nPIC: ${t.picName || "-"}\nDue date: ${t.dueDate || "-"}\nJumlah pekerjaan: ${n}\nDirilis oleh: ${t.relBy || ""}\n${appUrl()}`;
 }
 const waLink = t => `https://wa.me/${waNum(REMINDER_CONFIG.waRelease)}?text=${encodeURIComponent(msgFor(t))}`;
 async function hook(t) {
   const u = REMINDER_CONFIG.webhookUrl; if (!u) return null;
   try {
-    await fetch(u, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ type: "task_release", nomor: t.no, pekerjaan: t.title, pic: t.picName, releasedBy: t.relBy || "", text: msgFor(t), url: appUrl() }) });
+    await fetch(u, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ type: "task_release", nomor: taskNo(t), pekerjaan: t.title, pic: t.picName, releasedBy: t.relBy || "", text: msgFor(t), url: appUrl() }) });
     return true;
   } catch (e) { return false; }
 }
 function notifyBox(t) {
   const dlg = document.getElementById("dlg");
   const cfgd = !!REMINDER_CONFIG.webhookUrl;
-  dlg.innerHTML = `<div class="dh"><h3>Notifikasi #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+  dlg.innerHTML = `<div class="dh"><h3>Notifikasi ${esc(taskNo(t))}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
     <div class="db"><pre style="white-space:pre-wrap;margin:0 0 10px;font:13px/1.5 'IBM Plex Mono',monospace;background:#f8fafc;border:1px solid var(--line2);border-radius:8px;padding:10px">${esc(msgFor(t))}</pre>
     <a class="btn pri" target="_blank" rel="noopener" href="${esc(waLink(t))}">Kirim lewat WhatsApp</a>
     <p id="hookst" class="small" style="margin:8px 0 0">${cfgd ? "Webhook: mengirim..." : "Webhook belum diatur (menu Reminder WA)."}</p></div>`;
@@ -1304,7 +1309,7 @@ function notifyBox(t) {
 function relDoc(id) {
   const t = state.tasks.find(x => x.id === id); if (!t) return;
   if (!jobsOf(t).length) { toast("Task belum punya pekerjaan. Isi rekap pekerjaan dulu."); return; }
-  if (!confirm(`Release #${t.no}? Setelah dirilis, notifikasi WhatsApp dapat dikirim.`)) return;
+  if (!confirm(`Release ${taskNo(t)}? Setelah dirilis, notifikasi WhatsApp dapat dikirim.`)) return;
   t.rel = "Released"; t.relAt = new Date().toISOString(); t.relBy = currentUser.name; t.approval = null;
   addLog(t, "Task dirilis"); saveState(); render(); notifyBox(t);
 }
@@ -1375,7 +1380,7 @@ function taskX(list) {
   return list.map(t => {
     const p = jobProg(t);
     return {
-      "No. Task": t.no, "Tanggal": t.taskDate || "", "Pekerjaan": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
+      "No. Task": taskNo(t), "Tanggal": t.taskDate || "", "Pekerjaan": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
       "PIC": t.picName || "", "Due Date": t.dueDate || "", "Status": t.status,
       "Pekerjaan (jumlah)": p.n, "Selesai": p.d, "Progres %": p.p,
       "Dokumen": REL[apvOf(t)][0], "Disetujui oleh": t.apprBy || "", "Waktu persetujuan": t.apprAt || "",
@@ -1385,7 +1390,7 @@ function taskX(list) {
 }
 function jobRows(items) {
   return items.map(({ t, j }) => ({
-    "No. Task": t.no, "Tanggal Task": t.taskDate || "", "Pekerjaan Task": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
+    "No. Task": taskNo(t), "Tanggal Task": t.taskDate || "", "Pekerjaan Task": t.title, "Area": t.area || "", "Prioritas": t.priority || "",
     "Pekerjaan": j.poin || "", "Uraian aktivitas": j.uraian || "", "PIC": j.pic || "", "Pelaksana": j.pelaksana || "",
     "Durasi (jam)": j.durasi === "" || j.durasi == null ? "" : +j.durasi, "Status": j.status, "Target selesai": j.rfu || "",
     "Selesai oleh": j.doneBy || "", "Tgl selesai": j.doneDate || "", "Jadwal": jobSched(j), "Hasil": j.hasil || "", "Catatan": j.catatan || ""
@@ -1400,7 +1405,16 @@ const PAPERS = {
   a4l: { l: "A4 landscape", css: "A4 landscape", m: "10mm", cls: "" },
   a4p: { l: "A4 portrait", css: "A4 portrait", m: "10mm", cls: "" }
 };
-function paperKey() { let k = null; try { k = localStorage.getItem("tmw_paper"); } catch (e) {} return PAPERS[k] ? k : "half"; }
+/* nomor task otomatis: TASK/WH/DDMMYYYY/NNN */
+function taskNo(t) { return t.code || ("#" + t.no); }
+function genTaskCode(dateStr) {
+  const d = (dateStr || todayStr()).split("-");           // yyyy-mm-dd
+  const pre = `TASK/WH/${d[2]}${d[1]}${d[0]}/`;
+  let max = 0;
+  state.tasks.forEach(t => { if (t.code && t.code.startsWith(pre)) max = Math.max(max, parseInt(t.code.slice(pre.length), 10) || 0); });
+  return pre + String(max + 1).padStart(3, "0");
+}
+function paperKey() { return "a4p"; } /* cetak form selalu A4 portrait */
 const PP = () => PAPERS[paperKey()];
 const PAPER_CSS = `.paper{background:#fff;color:#111;border:1px solid #bbb;padding:22px 26px;max-width:900px;margin:0 auto;font-family:Inter,Arial,sans-serif;font-size:12.5px;overflow:auto}
 .paper h2{margin:0;text-align:center;font-size:16px;letter-spacing:.03em;font-weight:800}
@@ -1416,7 +1430,14 @@ const PAPER_CSS = `.paper{background:#fff;color:#111;border:1px solid #bbb;paddi
 .paper.half{padding:8px 10px;font-size:9.5px}.paper.half h2{font-size:12px}
 .paper.half th,.paper.half td{font-size:9px;padding:1px 4px}.paper.half table{margin-top:4px}
 .paper.half .sec{margin-top:5px}.paper.half .sign{margin-top:6px}
-.paper.half .sign div{min-height:44px;font-size:9px}.paper.half .sign small{margin-top:22px}`;
+.paper.half .sign div{min-height:44px;font-size:9px}.paper.half .sign small{margin-top:22px}
+.paper .ph .kode{padding-right:34px;text-align:right}
+.paper .sign.s3{grid-template-columns:repeat(3,1fr)}
+.paper .cb{display:inline-block;width:14px;height:14px;border:1.5px solid #111;vertical-align:middle;position:relative;background:#fff}
+.paper .cb.on::after{content:"";position:absolute;left:3px;top:-1px;width:4px;height:9px;border:solid #111;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.paper td.stc{text-align:center;vertical-align:middle}
+.paper .notes{border:1px solid #333;margin-top:12px;height:300px;padding:4px 6px}
+.paper .notes b{font-size:12px}`;
 document.head.insertAdjacentHTML("beforeend", `<style>${PAPER_CSS}</style>`);
 
 function doPrint(html) {
@@ -1432,23 +1453,23 @@ function doPrint(html) {
   window.print();
 }
 function paperTask(t) {
-  const js = jobsOf(t), n = Math.max(PP().cls === "half" ? 6 : 10, js.length);
+  const js = jobsOf(t), n = Math.max(6, js.length);
   const up = v => esc(String(v || "").toUpperCase());
   let body = "";
   for (let i = 0; i < n; i++) {
     const x = js[i];
-    body += `<tr><td style="text-align:center">${i + 1}</td><td>${x ? up(x.poin) : ""}</td><td>${x ? up(x.uraian) : ""}</td><td>${x ? esc(x.pic || "") : ""}</td><td>${x ? esc(x.pelaksana || "") : ""}</td><td style="text-align:right">${x && x.durasi !== "" && x.durasi != null ? esc(x.durasi) : ""}</td><td>${x ? esc(x.status) : ""}</td><td>${x ? esc(x.rfu || "") : ""}</td></tr>`;
+    const done = x && x.status === "Done";
+    body += `<tr><td style="text-align:center">${i + 1}</td><td>${x ? up(x.poin) : ""}</td><td>${x ? up(x.uraian) : ""}</td><td>${x ? esc(x.pic || "") : ""}</td><td>${x ? esc(x.pelaksana || "") : ""}</td><td style="text-align:right">${x && x.durasi !== "" && x.durasi != null ? esc(x.durasi) : ""}</td><td class="stc"><span class="cb${done ? " on" : ""}"></span></td><td>${x ? esc(x.doneDate || "") : ""}</td></tr>`;
   }
-  const ok = apvOf(t) === "Approved";
-  return `<div class="paper ${PP().cls}" id="paper"><div class="ph"><div><b>Task Management Warehouse</b><br>${esc(t.area || "")}</div><div style="text-align:right">Kode form: TL-${esc(t.area ? t.area.split(" ").map(w => w[0]).join("").toUpperCase() : "TMW")}</div></div>
+  return `<div class="paper ${PP().cls}" id="paper"><div class="ph"><div><b>Task Management Warehouse</b><br>${esc(t.area || "")}</div><div class="kode">Kode form: TL-${esc(t.area ? t.area.split(" ").map(w => w[0]).join("").toUpperCase() : "TMW")}</div></div>
   <h2>TASK LIST (TL) — PEKERJAAN WAREHOUSE</h2>
-  <table class="info"><tr><td class="k">No. Task</td><td>#${esc(t.no)}</td><td class="k">Tanggal</td><td>${esc(t.taskDate || "")}</td></tr>
+  <table class="info"><tr><td class="k">No. Task</td><td>${esc(taskNo(t))}</td><td class="k">Tanggal</td><td>${esc(t.taskDate || "")}</td></tr>
   <tr><td class="k">Nama pekerjaan</td><td>${up(t.title)}</td><td class="k">Area</td><td>${up(t.area)}</td></tr>
-  <tr><td class="k">Tindakan / follow up</td><td>${esc(t.action || "")}</td><td class="k">Prioritas</td><td>${up(t.priority)}</td></tr>
-  <tr><td class="k">PIC task</td><td>${esc(t.picName || "")}</td><td class="k">Target selesai</td><td>${esc(t.dueDate || "")}</td></tr></table>
+  <tr><td class="k">PIC task</td><td>${esc(t.picName || "")}</td><td class="k">Prioritas</td><td>${up(t.priority)}</td></tr></table>
   <div class="sec">RINCIAN PEKERJAAN &amp; ESTIMASI WAKTU</div>
-  <table><thead><tr><th style="width:34px">No</th><th>Pekerjaan</th><th>Uraian aktivitas</th><th>PIC</th><th>Pelaksana</th><th>Durasi (jam)</th><th>Status</th><th>Target selesai</th></tr></thead><tbody>${body}</tbody></table>
-  <div class="sign"><div>Dibuat oleh<br>(PIC)<small>${esc(t.picName || "")}</small></div><div>SPV Warehouse<small>&nbsp;</small></div><div>Manager Warehouse<small>&nbsp;</small></div><div>Disetujui<br>(sistem)<small>${ok ? esc(t.apprBy || "") : "&nbsp;"}</small></div></div></div>`;
+  <table><thead><tr><th style="width:34px">No</th><th>Pekerjaan</th><th>Uraian aktivitas</th><th>PIC</th><th>Pelaksana</th><th>Durasi (jam)</th><th style="width:48px;text-align:center">Status</th><th>Selesai pada</th></tr></thead><tbody>${body}</tbody></table>
+  <div class="notes"><b>Catatan:</b></div>
+  <div class="sign s3"><div>SPV Warehouse<small>&nbsp;</small></div><div>Askep Warehouse<small>&nbsp;</small></div><div>Korlap / Mandor<small>&nbsp;</small></div></div></div>`;
 }
 function downloadHtml(name, html) {
   const doc = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(name)}</title><style>@page{size:${PP().css};margin:${PP().m}}body{margin:16px;font-family:Arial,sans-serif}${PAPER_CSS}</style></head><body>${html}</body></html>`;
@@ -1460,6 +1481,7 @@ function downloadHtml(name, html) {
 function renderTaskList(tasks) {
   const prios = [...new Set(state.tasks.map(t => t.priority).filter(Boolean))];
   return `
+    <div class="stickytop" id="stickyTop">
     ${pgHead("Master Log Task", `${tasks.length} dari ${baseTasks().length} task · klik nomor task untuk membuka rekap pekerjaan`,
       `<button class="btn" id="btnXlRekap">Unduh Excel</button><button class="btn pri" id="btnNewTaskList">+ Task</button>`)}
     <div class="toolbar">
@@ -1469,14 +1491,14 @@ function renderTaskList(tasks) {
       <select id="fApproval"><option value="">Semua dokumen</option>${Object.keys(REL).map(k => `<option value="${k}" ${filters.approval === k ? "selected" : ""}>${REL[k][0]}</option>`).join("")}</select>
       ${filters.dueMode ? `<span class="tag">${filters.dueMode === "late" ? "Overdue" : "Hampir overdue"}</span>` : ""}
       ${(filters.search || filters.prog || filters.prio || filters.approval || filters.dueMode || filters.status || filters.area) ? `<button class="btn sm" id="btnResetFilter">Hapus filter</button>` : ""}
-    </div>
-    <div class="card" style="overflow:auto">
-      <table class="tbl">
+    </div></div>
+    <div class="card stkcard">
+      <table class="tbl stk">
         <thead><tr><th>No. Task</th><th>Tanggal</th><th>Pekerjaan</th><th>Area</th><th>Prioritas</th><th>PIC</th><th>Progres</th><th>Dokumen</th><th></th></tr></thead>
         <tbody>
           ${tasks.length ? tasks.map(t => { const p = jobProg(t), od = jobsOf(t).some(j => jobSched(j) === "Overdue"); return `
             <tr>
-              <td><button class="lnk" data-gojob="${esc(t.id)}" title="Buka rekap pekerjaan task ini">#${esc(t.no)}</button></td>
+              <td><button class="lnk" data-gojob="${esc(t.id)}" title="Buka rekap pekerjaan task ini">${esc(taskNo(t))}</button></td>
               <td class="mono small">${esc(t.taskDate || "-")}</td>
               <td><div class="t">${esc(t.title)}</div>${t.action ? `<div class="sub">${esc(t.action)}</div>` : ""}<div class="small">Due: <span class="mono">${esc(t.dueDate || "-")}</span> ${renderRemainingBadge(t)}</div></td>
               <td><span class="tag">${esc(t.area || "Central Warehouse")}</span></td>
@@ -1495,6 +1517,13 @@ function bindRelEvents() {
   document.querySelectorAll("[data-appr]").forEach(b => { b.onclick = () => apprDoc(b.getAttribute("data-appr"), b.getAttribute("data-r")); });
   document.querySelectorAll("[data-notif]").forEach(b => { b.onclick = () => { const t = state.tasks.find(x => x.id === b.getAttribute("data-notif")); if (t) notifyBox(t); }; });
 }
+function fixStickyHeights() {
+  const h = document.querySelector("header.top"), st = document.getElementById("stickyTop");
+  if (!h || !st) return;
+  const hh = h.offsetHeight; document.documentElement.style.setProperty("--hh", hh + "px");
+  document.documentElement.style.setProperty("--sh", (hh + st.offsetHeight) + "px");
+}
+window.addEventListener("resize", () => { try { fixStickyHeights(); } catch (e) {} });
 function bindTaskListEvents() {
   const mapInput = (id, key) => {
     const el = document.getElementById(id);
@@ -1520,7 +1549,7 @@ function renderUpd() {
   const t = state.tasks.find(x => x.id === UPD.tid); if (!t) return;
   const dlg = document.getElementById("dlg");
   const js = jobsOf(t).map(j => ({ ...j, ...(UPD.ed[j.id] || {}) }));
-  dlg.innerHTML = `<div class="dh"><h3>Update progres · #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Batal</button></div>
+  dlg.innerHTML = `<div class="dh"><h3>Update progres · ${esc(taskNo(t))}</h3><button class="btn sm" id="closeDlg">Batal</button></div>
     <div class="db"><div class="small" style="margin-bottom:8px">${esc(t.title)}</div>
     <div style="overflow:auto"><table class="tbl dg"><thead><tr><th>Pekerjaan</th><th>Status</th><th>Selesai oleh</th><th>Tgl selesai</th><th>Hasil pekerjaan</th></tr></thead><tbody>
     ${js.map(j => `<tr><td style="min-width:160px">${esc(j.poin)}<div class="small">${esc(j.pelaksana || "")}${j.rfu ? " · target " + esc(j.rfu) : ""}</div></td>
@@ -1567,7 +1596,7 @@ function jobItems() {
     else if (jf.stat === "__late") { if (jobSched(j) !== "Overdue") return false; }
     else if (jf.stat && j.status !== jf.stat) return false;
     if (jf.pel && !splitN(j.pelaksana).includes(jf.pel)) return false;
-    return !q || [t.no, t.title, j.poin, j.uraian, j.pelaksana, j.pic, t.area].join(" ").toLowerCase().includes(q);
+    return !q || [taskNo(t), t.title, j.poin, j.uraian, j.pelaksana, j.pic, t.area].join(" ").toLowerCase().includes(q);
   }).sort((a, b) => (b.t.no - a.t.no) || (a.i - b.i));
 }
 const splitN = s => String(s || "").split(/[,;&]/).map(x => x.trim()).filter(Boolean);
@@ -1581,7 +1610,7 @@ function draftGrid() {
   return `<div class="card pad" style="margin-bottom:14px">
     <div class="sect"><span>Lembar isi pekerjaan</span></div>
     <div class="toolbar"><label class="fl" style="margin:0">No. Task</label>
-      <select id="drTask" style="max-width:480px"><option value="">Pilih task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === DR.task ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
+      <select id="drTask" style="max-width:480px"><option value="">Pilih task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === DR.task ? "selected" : ""}>${esc(taskNo(x))} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
       ${t ? `<span class="small">${esc(t.area || "")} · PIC: ${esc(t.picName || "")}</span>` : ""}</div>
     <div style="overflow:auto"><table class="tbl dg"><thead><tr><th>#</th><th>Pekerjaan *</th><th>Uraian aktivitas</th><th>PIC</th><th>Pelaksana</th><th>Jam</th><th>Status</th><th>Target selesai</th><th></th></tr></thead><tbody>
       ${DR.rows.map((r, i) => `<tr><td>${i + 1}</td><td style="min-width:170px">${inp(i, "poin")}</td><td style="min-width:220px">${inp(i, "uraian")}</td>
@@ -1605,13 +1634,13 @@ function renderJobs() {
   return `
     ${pgHead("Rekap Pekerjaan", `${items.length} pekerjaan · ${nf(jam)} jam`, `<button class="btn" id="btnXlJob">Unduh Excel</button><button class="btn pri" id="btnOpenDraft">+ Pekerjaan (tabel)</button>`)}
     ${sel ? `<div class="card pad" style="margin-bottom:12px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
-      <div style="min-width:240px;flex:1"><div class="mono"><b>#${esc(sel.no)}</b></div><div>${esc(sel.title)}</div><div class="small">${esc(sel.area || "")} · PIC: ${esc(sel.picName || "-")} · ${esc(sel.taskDate || "")}</div></div>
+      <div style="min-width:240px;flex:1"><div class="mono"><b>${esc(taskNo(sel))}</b></div><div>${esc(sel.title)}</div><div class="small">${esc(sel.area || "")} · PIC: ${esc(sel.picName || "-")} · ${esc(sel.taskDate || "")}</div></div>
       <div style="min-width:200px">${progBar(sel)}<div class="small">${jobProg(sel).d}/${jobProg(sel).n} pekerjaan selesai</div></div>
       <button class="btn" data-goform="${esc(sel.id)}">Form Task</button><button class="btn pri" data-upd="${esc(sel.id)}">Update progres</button><button class="btn" id="btnAllTask">Semua Task</button></div></div>` : ""}
     ${draftGrid()}
     <div class="toolbar">
       <input type="search" id="jQ" value="${esc(jf.q)}" placeholder="Cari pekerjaan, uraian, task...">
-      <select id="jTask" style="max-width:280px"><option value="">Semua Task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === jf.task ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 50))}</option>`).join("")}</select>
+      <select id="jTask" style="max-width:280px"><option value="">Semua Task</option>${tl.map(x => `<option value="${esc(x.id)}" ${x.id === jf.task ? "selected" : ""}>${esc(taskNo(x))} · ${esc(x.title.slice(0, 50))}</option>`).join("")}</select>
       <select id="jArea"><option value="">Semua area</option>${AREAS.map(a => `<option ${a === jf.area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
       <select id="jStat"><option value="">Semua status</option><option value="__open" ${jf.stat === "__open" ? "selected" : ""}>Belum selesai (semua)</option><option value="__late" ${jf.stat === "__late" ? "selected" : ""}>Overdue</option>${JOB_STATUS.map(x => `<option ${x === jf.stat ? "selected" : ""}>${x}</option>`).join("")}</select>
       <select id="jPel"><option value="">Semua pelaksana</option>${pelList().map(p => `<option ${p === jf.pel ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
@@ -1620,7 +1649,7 @@ function renderJobs() {
     <div class="card" style="overflow:auto"><table class="tbl">
       <thead><tr><th>No. Task</th><th>Area</th><th>Pekerjaan</th><th>Uraian aktivitas</th><th>Pelaksana / PIC</th><th>Jam</th><th>Status</th><th>Target</th><th>Jadwal</th><th>Selesai oleh</th><th>Tgl selesai</th><th>Hasil / catatan</th><th></th></tr></thead>
       <tbody>${items.length ? items.map(({ t, j }) => `<tr>
-        <td><button class="lnk" data-gojob="${esc(t.id)}">#${esc(t.no)}</button></td>
+        <td><button class="lnk" data-gojob="${esc(t.id)}">${esc(taskNo(t))}</button></td>
         <td>${esc(t.area || "")}</td><td>${esc(j.poin)}</td><td>${esc(j.uraian || "")}</td>
         <td>${esc(j.pelaksana || "")}<div class="small">${esc(j.pic || "")}</div></td>
         <td class="mono">${j.durasi === "" || j.durasi == null ? "" : nf(+j.durasi)}</td>
@@ -1638,7 +1667,7 @@ function setJobStatus(tid, jid, status) {
   if (status === "Done") { j.doneDate = todayStr(); if (!j.doneBy) j.doneBy = j.pelaksana || currentUser.name; } else { j.doneDate = null; j.doneBy = ""; }
   addLog(t, `Pekerjaan "${j.poin}" → ${status}`);
   const before = t.status; syncTaskStatus(t); saveState();
-  toast(before !== t.status ? `Status task #${t.no} otomatis menjadi ${t.status}.` : "Progres diperbarui.");
+  toast(before !== t.status ? `Status task ${taskNo(t)} otomatis menjadi ${t.status}.` : "Progres diperbarui.");
   render();
 }
 function openJobEditor(tid, jid) {
@@ -1646,7 +1675,7 @@ function openJobEditor(tid, jid) {
   const j = jobsOf(t).find(x => x.id === jid); if (!j) return;
   const dlg = document.getElementById("dlg");
   const fld = (id, label, val, extra = "", full = false) => `<div ${full ? 'class="full"' : ""}><label class="fl">${label}</label><input id="${id}" value="${esc(val ?? "")}" ${extra}></div>`;
-  dlg.innerHTML = `<div class="dh"><h3>Ubah pekerjaan · #${esc(t.no)}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+  dlg.innerHTML = `<div class="dh"><h3>Ubah pekerjaan · ${esc(taskNo(t))}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
     <form id="jForm"><div class="db f">
       ${fld("eK", "Pekerjaan *", j.poin, "required", true)}${fld("eU", "Uraian aktivitas", j.uraian, "", true)}
       ${fld("eP", "PIC", j.pic, 'list="dlPic2"')}${fld("eT", "Pelaksana", j.pelaksana, 'list="dlPic2" placeholder="pisahkan dengan koma"')}
@@ -1688,7 +1717,7 @@ function saveDraft() {
   syncTaskStatus(t); saveState();
   jf = { q: "", task: t.id, area: "", stat: "", pel: "" };
   DR.rows = [blankJob(), blankJob(), blankJob()];
-  toast(`${add.length} pekerjaan disimpan ke #${t.no}.`); render();
+  toast(`${add.length} pekerjaan disimpan ke ${taskNo(t)}.`); render();
 }
 function parseDateIn(v) { v = String(v || "").trim(); const m = v.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/); if (m) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ""; }
 function bindJobEvents() {
@@ -1747,8 +1776,8 @@ function renderForm() {
   const head = pgHead("Form Task List", "Lembar kerja untuk dicetak 3 rangkap dan ditempel di area kerja");
   if (!t) return head + `<div class="card empty">Belum ada task. Buat dulu di Master Log Task.</div>`;
   return `${head}<div class="toolbar noprint">
-    <select id="fmTask" style="max-width:460px">${tl.map(x => `<option value="${esc(x.id)}" ${x.id === selTaskId ? "selected" : ""}>#${esc(x.no)} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
-    <select id="fmPaper">${Object.keys(PAPERS).map(k => `<option value="${k}" ${k === paperKey() ? "selected" : ""}>${PAPERS[k].l}</option>`).join("")}</select>
+    <select id="fmTask" style="max-width:460px">${tl.map(x => `<option value="${esc(x.id)}" ${x.id === selTaskId ? "selected" : ""}>${esc(taskNo(x))} · ${esc(x.title.slice(0, 70))}</option>`).join("")}</select>
+    <span class="tag">A4 Portrait</span>
     <button class="btn pri" id="fmPrint">Cetak langsung</button><button class="btn" id="fmFile">Unduh file</button><button class="btn" id="fmXl">Unduh Excel</button>
   </div>
   <div class="card pad noprint" style="margin-bottom:12px">${relCell(t)}</div>
@@ -1757,11 +1786,10 @@ function renderForm() {
 function bindFormEvents() {
   const t = baseTasks().find(x => x.id === selTaskId);
   const ft = document.getElementById("fmTask"); if (ft) ft.onchange = e => { selTaskId = e.target.value; render(); };
-  const fp = document.getElementById("fmPaper"); if (fp) fp.onchange = e => { try { localStorage.setItem("tmw_paper", e.target.value); } catch (x) {} render(); };
   if (!t) return;
   document.getElementById("fmPrint").onclick = () => doPrint(paperTask(t));
-  document.getElementById("fmFile").onclick = () => downloadHtml(`Task ${t.no}`, paperTask(t));
-  document.getElementById("fmXl").onclick = () => exportExcel(`task-${t.no}-${todayStr()}`, [["Rekap Pekerjaan", jobRows(allJobItems([t]))], ["Task", taskX([t])]]);
+  document.getElementById("fmFile").onclick = () => downloadHtml(`Task ${taskNo(t).replace(/[\/]/g, "-")}`, paperTask(t));
+  document.getElementById("fmXl").onclick = () => exportExcel(`task-${taskNo(t).replace(/[\/#]/g, "")}-${todayStr()}`, [["Rekap Pekerjaan", jobRows(allJobItems([t]))], ["Task", taskX([t])]]);
   bindRelEvents();
 }
 
@@ -1786,7 +1814,7 @@ function renderBoard(tasks) {
             <h3><span>${col}</span><span class="mono">${items.length}</span></h3>
             ${items.map(t => `
               <div class="kc" draggable="true" data-drag="${esc(t.id)}" data-detail="${esc(t.id)}">
-                <div class="t">#${esc(t.no)} — ${esc(t.title)}</div>
+                <div class="t">${esc(taskNo(t))} — ${esc(t.title)}</div>
                 <div class="meta">
                   <span class="tag">${esc(t.area || "Central Warehouse")}</span>
                   <span>${esc(t.picName)}</span>
@@ -1837,7 +1865,7 @@ function bindBoardEvents() {
           msg: `Status diubah ke ${newStatus}`
         });
         saveState();
-        toast(`Status #${task.no} menjadi ${newStatus}.`);
+        toast(`Status ${taskNo(task)} menjadi ${newStatus}.`);
         render();
       }
     };
@@ -1897,7 +1925,7 @@ function renderPlanAndSchedule(tasks) {
             return `
               <tr>
                 <td class="lab" data-detail="${esc(t.id)}">
-                  <div style="font-weight:600;font-size:12.5px">#${esc(t.no)} ${esc(t.title)}</div>
+                  <div style="font-weight:600;font-size:12.5px">${esc(taskNo(t))} ${esc(t.title)}</div>
                   <div class="small">${esc(t.picName)} • ${esc(t.area || "Central Warehouse")} (${s} &rarr; ${e})</div>
                 </td>
                 ${days.map(d => {
@@ -1916,7 +1944,7 @@ function renderPlanAndSchedule(tasks) {
       ${ordered.map(t => `
         <div class="fu" data-detail="${esc(t.id)}">
           <div>
-            <div class="t">#${esc(t.no)} — ${esc(t.title)}</div>
+            <div class="t">${esc(taskNo(t))} — ${esc(t.title)}</div>
             <div class="small">PIC: <b>${esc(t.picName)}</b> • Area: ${esc(t.area || "Central Warehouse")} • Mulai: <span class="mono">${esc(t.taskDate || "-")}</span> &rarr; Due: <span class="mono">${esc(t.dueDate || "-")}</span></div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -2376,14 +2404,14 @@ function openTaskEditor(existing) {
 
   dlg.innerHTML = `
     <div class="dh">
-      <h3>${isNew ? "Tambah Pekerjaan Baru" : `Edit Pekerjaan #${esc(existing.no)}`}</h3>
+      <h3>${isNew ? "Tambah Pekerjaan Baru" : `Edit Pekerjaan ${esc(taskNo(existing))}`}</h3>
       <button class="btn sm" id="closeDlg">Tutup</button>
     </div>
     <form id="taskEditorForm">
       <div class="db f">
         <div>
-          <label class="fl">Nomor Task</label>
-          <input type="number" id="tNo" value="${existing?.no || maxNo + 1}" required>
+          <label class="fl">Nomor Task (otomatis)</label>
+          <input type="text" id="tNo" value="${esc(existing ? taskNo(existing) : genTaskCode(todayStr()))}" readonly style="font-family:'IBM Plex Mono',ui-monospace,monospace">
         </div>
         <div>
           <label class="fl">Area</label>
@@ -2421,7 +2449,7 @@ function openTaskEditor(existing) {
         </div>
         <div class="full">
           <label class="fl">Detail / Informasi Tambahan</label>
-          <textarea id="tDetail" placeholder="Detail pekerjaan multi-hari atau informasi penting...">${esc(existing?.detail || "")}</textarea>
+          <textarea id="tDetail" rows="10" style="width:100%;min-height:220px;resize:vertical" placeholder="Detail pekerjaan multi-hari atau informasi penting...">${esc(existing?.detail || "")}</textarea>
         </div>
       </div>
       <div class="df">
@@ -2440,7 +2468,8 @@ function openTaskEditor(existing) {
 
     const taskObj = {
       id: existing?.id || "t-" + Date.now(),
-      no: Number(document.getElementById("tNo").value) || (maxNo + 1),
+      no: existing?.no || (maxNo + 1),
+      code: existing?.code || genTaskCode(todayStr()),
       title: document.getElementById("tTitle").value.trim(),
       area: document.getElementById("tArea").value,
       picId: picObj.id,
@@ -2495,7 +2524,7 @@ render = function () {
     first.appendChild(wrap);
   }
   if (view === "dash") bindDashEvents();
-  else if (view === "tasks") bindTaskListEvents();
+  else if (view === "tasks") { bindTaskListEvents(); fixStickyHeights(); }
   else if (view === "job") bindJobEvents();
   else if (view === "form") bindFormEvents();
   else if (view === "board") bindBoardEvents();
