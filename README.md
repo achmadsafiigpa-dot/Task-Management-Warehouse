@@ -43,11 +43,12 @@ Artinya, setelah dideploy, tiap korlap/mandor akan melihat data demo di browsern
 Untuk pemakaian nyata dengan akses per korlap/mandor, langkah berikutnya adalah menyambungkan aplikasi ke
 Firebase Authentication + Firestore (beserta `firestore.rules` yang membatasi akses per PIC).
 
-## Struktur menu (mengikuti Workshop GPA)
-- **Dashboard Task**: kartu ringkasan, tren per bulan, status, per area, jatuh tempo terdekat, beban per PIC.
-- **Master Log Task**: mendaftarkan poin inti task (No, tanggal, pekerjaan, area, PIC, due date). Approval (admin), cetak daftar, unduh Excel.
-- **Rekap Pekerjaan**: rincian pekerjaan per task lewat "Lembar isi pekerjaan" (bisa paste dari Excel). Status/progres diubah langsung di tabel; semua pekerjaan Done membuat task otomatis Done.
-- **Form Task List**: lembar cetak per task (seperti Form Work Order) dengan kolom tanda tangan, cetak langsung, unduh file, unduh Excel.
-- Status bar di bawah: Area, jumlah anggota, Last Update, System Online/Offline.
-- **Reminder WA**: daftar pekerjaan outstanding dikirim ke WA tiap PIC (nomor diisi di Tim & Jabatan). Webhook opsional untuk kirim otomatis.
-- Data checklist lama otomatis diubah menjadi baris di Rekap Pekerjaan.
+## Struktur (disamakan dengan Workshop GPA: Task = Work Order)
+- **Dashboard Task**: kartu gradien, tren per bulan, status, per area, jatuh tempo terdekat, beban per PIC.
+- **Master Log Task** (= Master Log WO): No. Task, Tanggal, Pekerjaan, Area, Prioritas, PIC, Progres, Dokumen. Tombol per baris: Update, Form, Ubah, Hapus. Klik nomor task untuk membuka Rekap Pekerjaan.
+  - Dokumen mengikuti alur GPA: Draft → Release (wajib sudah ada pekerjaan, lalu muncul notifikasi WhatsApp/webhook) → Setujui/Tolak (admin) → Buka lagi.
+- **Rekap Pekerjaan**: "Lembar isi pekerjaan" dengan kolom Pekerjaan, Uraian aktivitas, PIC, Pelaksana, Jam, Status, Target selesai (bisa paste dari Excel). Tabel rekap memuat Jadwal, Selesai oleh, Tgl selesai, Hasil/catatan. Status bisa diubah langsung.
+- **Update progres** (dari Master Log): ubah status, selesai oleh, tanggal, hasil per pekerjaan, plus "Tandai semua selesai".
+- **Form Task List** (= Form Work Order): lembar cetak (setengah kertas 3-ply, continuous, A4), 4 kolom tanda tangan, cetak langsung, unduh file, unduh Excel.
+- Status bar: Area, jumlah anggota, Last Update, System Online/Offline.
+- **Reminder WA**: daftar pekerjaan outstanding dikirim ke WA tiap PIC (nomor diisi di Tim & Jabatan); nomor tujuan notifikasi rilis diatur di halaman yang sama.
