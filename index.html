@@ -400,6 +400,16 @@ header.top{position:static;background:transparent;border:0;backdrop-filter:none;
   .onode{width:auto;grid-template-columns:42px 1fr;text-align:left;justify-items:start;align-items:center}
   .oact{grid-column:1/-1}
 }
+.otools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.otools b{min-width:46px;text-align:center}
+.orgwrap{overflow:auto!important;height:68vh;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:16px}
+.orgwrap.kosong{height:auto;cursor:default;touch-action:auto}
+.orgwrap.grab{cursor:grabbing}
+.orgwrap:not(.kosong) .ocanvas{width:max-content;min-width:100%}
+.onode{cursor:pointer}
+.onode.lifted{opacity:.4}.onode.drop{outline:3px dashed #16a34a;background:#f0fdf4}
+.oghost{position:fixed;z-index:90;transform:translate(-50%,-120%);pointer-events:none;background:var(--accent);color:#fff;font-weight:700;padding:10px 16px;border-radius:12px;box-shadow:0 10px 24px rgba(15,23,42,.3)}
+@media(max-width:860px){.orgwrap{height:60vh}.orgwrap:not(.kosong) .ocanvas{width:auto}}
 </style>
 </head>
 <body>
@@ -2654,7 +2664,7 @@ function orgTree(parent, seen = new Set()) {
   const leaf = parent && kids.every(k => !orgList().some(n => n.parent === k.id));
   return `<ul class="${leaf ? "leaf" : ""}">${kids.map(n => {
     seen.add(n.id);
-    return `<li><div class="onode">
+    return `<li><div class="onode" data-node="${esc(n.id)}">
       <div class="oav">${esc(initials(n.name || "?"))}</div>
       <div class="oinfo"><b>${esc(n.name || "(kosong)")}</b><span>${esc(n.jabatan || "")}</span>${n.area ? `<small>${esc(n.area)}</small>` : ""}</div>
       ${orgCanEdit() ? `<div class="oact"><button class="btn sm" data-oedit="${esc(n.id)}">Ubah</button><button class="btn sm" data-oadd="${esc(n.id)}">+ Bawahan</button></div>` : ""}
@@ -2664,8 +2674,9 @@ function orgTree(parent, seen = new Set()) {
 
 function renderOrg() {
   const has = orgList().length;
-  return `${pgHead("Struktur Organisasi", `${has} posisi`, orgCanEdit() ? `<button class="btn pri" id="btnAddOrg">+ Tambah Posisi</button>` : "")}
-    <div class="card pad orgwrap">${has ? orgTree("") : `<div class="empty">Struktur belum diisi.${orgCanEdit() ? `<br><br><button class="btn pri" id="btnOrgFill">Isi otomatis dari Tim &amp; Jabatan</button>` : ""}</div>`}</div>`;
+  return `${pgHead("Struktur Organisasi", `${has} posisi`, orgCanEdit() ? `${has ? `<button class="btn danger" id="btnOrgClear">Hapus semua</button>` : ""}<button class="btn pri" id="btnAddOrg">+ Tambah Posisi</button>` : "")}
+    ${has ? `<div class="otools"><button class="btn sm" id="ozOut" aria-label="Perkecil">−</button><b id="ozVal"></b><button class="btn sm" id="ozIn" aria-label="Perbesar">+</button><button class="btn sm" id="ozFit">Pas layar</button><span class="small">Geser area kosong untuk bergerak.${orgCanEdit() ? " Seret kartu ke atasan baru (di HP: tahan dulu)." : ""}</span></div>` : ""}
+    <div class="card orgwrap ${has ? "" : "kosong"}"><div class="ocanvas">${has ? orgTree("") : `<div class="empty">Struktur belum diisi.${orgCanEdit() ? `<br><br><button class="btn pri" id="btnOrgFill">Isi otomatis dari Tim &amp; Jabatan</button>` : ""}</div>`}</div></div>`;
 }
 
 function orgFill() {
@@ -2712,13 +2723,110 @@ function openOrgModal(node, parent = "") {
   };
 }
 
+let OV = { z: 1, x: null, y: 0 };
+
+function orgMove(id, parent) {
+  const node = orgList().find(n => n.id === id), boss = orgList().find(n => n.id === parent);
+  if (!node || (node.parent || "") === parent) return;
+  for (let p = boss, i = 0; p && i <= orgList().length; i++, p = orgList().find(n => n.id === p.parent))
+    if (p.id === id) return toast("Tidak bisa dipindah ke bawahannya sendiri.");
+  if (!confirm(boss ? `Pindahkan ${node.name} menjadi bawahan ${boss.name}?` : `Jadikan ${node.name} posisi paling atas?`)) return;
+  node.parent = parent; saveState(); render(); toast("Posisi dipindahkan.");
+}
+
+function orgViewport() {
+  const w = document.querySelector(".orgwrap"), c = w && w.querySelector(".ocanvas");
+  if (!c || w.classList.contains("kosong")) return;
+  const label = document.getElementById("ozVal");
+  // zoom dengan titik (cx, cy) tetap di tempatnya
+  const zoom = (z, cx = w.clientWidth / 2, cy = w.clientHeight / 2) => {
+    z = Math.min(1.6, Math.max(.3, z));
+    const k = z / OV.z, x = (w.scrollLeft + cx) * k - cx, y = (w.scrollTop + cy) * k - cy;
+    OV.z = c.style.zoom = z; w.scrollLeft = x; w.scrollTop = y;
+    label.textContent = Math.round(z * 100) + "%";
+  };
+  c.style.zoom = OV.z; label.textContent = Math.round(OV.z * 100) + "%";
+  w.scrollLeft = OV.x ?? (w.scrollWidth - w.clientWidth) / 2; w.scrollTop = OV.y;
+  w.onscroll = () => { OV.x = w.scrollLeft; OV.y = w.scrollTop; };
+  document.getElementById("ozIn").onclick = () => zoom(OV.z + .1);
+  document.getElementById("ozOut").onclick = () => zoom(OV.z - .1);
+  document.getElementById("ozFit").onclick = () => {
+    zoom(1);
+    zoom(Math.min(1, (w.clientWidth - 8) / c.scrollWidth));
+    w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2; w.scrollTop = 0;
+  };
+  const local = (x, y) => { const r = w.getBoundingClientRect(); return [x - r.left, y - r.top]; };
+  w.addEventListener("wheel", e => {
+    if (!e.ctrlKey) return; // Ctrl + roda mouse / cubit trackpad
+    e.preventDefault(); zoom(OV.z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), ...local(e.clientX, e.clientY));
+  }, { passive: false });
+
+  const pts = new Map();
+  let drag = null, pinch = 0, timer = 0;
+  const clear = () => w.querySelectorAll(".drop,.lifted").forEach(e => e.classList.remove("drop", "lifted"));
+  const end = () => { clearTimeout(timer); if (drag && drag.ghost) drag.ghost.remove(); drag = null; clear(); w.classList.remove("grab"); };
+  const lift = () => {
+    if (!drag || !drag.node) return;
+    const r = drag.node.getBoundingClientRect();
+    drag.ghost = document.body.appendChild(Object.assign(document.createElement("div"), { className: "oghost", textContent: drag.node.querySelector("b").textContent }));
+    drag.ghost.style.left = drag.x + "px"; drag.ghost.style.top = drag.y + "px";
+    drag.node.classList.add("lifted");
+    if (navigator.vibrate) navigator.vibrate(30);
+  };
+  w.onpointerdown = e => {
+    if (e.button > 0 || e.target.closest("button")) return;
+    pts.set(e.pointerId, e);
+    w.setPointerCapture(e.pointerId);
+    if (pts.size === 2) { end(); const [a, b] = [...pts.values()]; pinch = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); return; }
+    const node = orgCanEdit() ? e.target.closest(".onode") : null;
+    drag = { node, x: e.clientX, y: e.clientY, moved: false, touch: e.pointerType === "touch" };
+    if (node && drag.touch) timer = setTimeout(lift, 350);
+  };
+  w.onpointermove = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, e);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (pinch) zoom(OV.z * d / pinch, ...local((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2));
+      pinch = d; return;
+    }
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.ghost) {
+      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      drag.moved = true; clearTimeout(timer);
+      if (drag.node && !drag.touch) lift();
+      else { w.classList.add("grab"); w.scrollLeft -= dx; w.scrollTop -= dy; drag.x = e.clientX; drag.y = e.clientY; return; }
+    }
+    drag.moved = true;
+    drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px";
+    const r = w.getBoundingClientRect(); // geser otomatis di tepi
+    w.scrollLeft += e.clientX < r.left + 40 ? -14 : e.clientX > r.right - 40 ? 14 : 0;
+    w.scrollTop += e.clientY < r.top + 40 ? -14 : e.clientY > r.bottom - 40 ? 14 : 0;
+    w.querySelectorAll(".drop").forEach(x => x.classList.remove("drop"));
+    const t = document.elementFromPoint(e.clientX, e.clientY)?.closest(".onode");
+    if (t && t !== drag.node) t.classList.add("drop");
+  };
+  w.onpointerup = w.onpointercancel = e => {
+    if (!pts.delete(e.pointerId)) return;
+    pinch = 0;
+    const d = drag, t = w.querySelector(".onode.drop");
+    end();
+    if (e.type === "pointerup" && d && d.ghost && d.moved && t) orgMove(d.node.dataset.node, t.dataset.node);
+  };
+  w.oncontextmenu = e => e.preventDefault();
+}
+
 function bindOrgEvents() {
-  const w = document.querySelector(".orgwrap");
-  w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2;
+  orgViewport();
   if (!orgCanEdit()) return;
   const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
   on("btnAddOrg", () => openOrgModal(null));
   on("btnOrgFill", orgFill);
+  on("btnOrgClear", () => {
+    if (!confirm(`Hapus semua ${orgList().length} posisi di struktur organisasi? Data Tim & Jabatan tidak ikut terhapus.`)) return;
+    state.org = []; saveState(); render(); toast("Struktur organisasi dikosongkan.");
+  });
   document.querySelectorAll("[data-oedit]").forEach(b => b.onclick = () => openOrgModal(orgList().find(n => n.id === b.dataset.oedit)));
   document.querySelectorAll("[data-oadd]").forEach(b => b.onclick = () => openOrgModal(null, b.dataset.oadd));
 }
