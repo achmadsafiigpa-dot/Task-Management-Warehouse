@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Task Management Warehouse</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap">
 <meta name="theme-color" content="#2563eb">
@@ -319,13 +319,64 @@ header.top{position:static;background:transparent;border:0;backdrop-filter:none;
   .paper thead{display:table-header-group}.paper tr{break-inside:avoid}
   .paper th,.paper .info td.k{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* ===== MOBILE UI ===== */
+.splash{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#111c36;color:#fff;text-align:center;padding:24px}
+.splash .box3{display:grid;gap:8px;width:92px}
+.splash .box3 i{height:18px;border-radius:5px;background:#2563eb;animation:stack 1.2s ease-in-out infinite}
+.splash .box3 i:nth-child(2){animation-delay:.15s}.splash .box3 i:nth-child(3){animation-delay:.3s}
+.splash span{color:#94a3b8;font-size:13px}
+@keyframes stack{0%,100%{transform:translateX(-10px);opacity:.35}50%{transform:translateX(10px);opacity:1}}
+.pbar{position:fixed;top:0;left:0;height:3px;width:0;background:#2563eb;z-index:100;pointer-events:none}
+.pbar.run{animation:pbar .5s ease-out}
+@keyframes pbar{0%{width:0}80%{width:90%;opacity:1}100%{width:100%;opacity:0}}
+.mfab,.sheet,.shade{display:none}
+@media(max-width:860px){
+  body{-webkit-tap-highlight-color:transparent}
+  header.top{padding:calc(8px + env(safe-area-inset-top)) 12px 8px;gap:8px}
+  header.top .datepill,header.top .spacer{display:none}
+  main{padding:14px 12px calc(160px + env(safe-area-inset-bottom));overflow-x:clip}
+  main.in-r{animation:inR .28s cubic-bezier(.2,.8,.2,1)}
+  main.in-l{animation:inL .28s cubic-bezier(.2,.8,.2,1)}
+  .stickytop{position:static;margin:0;padding:0}
+  .pagehead{margin-bottom:12px}.pagehead h2{font-size:21px}.pagehead p{font-size:12.5px}.pagehead .tico{display:none}
+  .btn{min-height:44px}.btn.sm{min-height:36px;padding:7px 12px}
+  input,select,textarea,.toolbar input,.toolbar select,.topsearch input{font-size:16px!important}
+  .toolbar select{flex:1 1 140px}
+  .xstatus{position:static;margin-bottom:0;font-size:12px}.xstatus .sep{display:none}
+  .bnav{display:grid!important;grid-template-columns:repeat(5,1fr);left:10px!important;right:10px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;padding:6px!important;border:1px solid var(--line)!important;border-radius:22px;box-shadow:0 10px 30px rgba(15,23,42,.18);transition:transform .25s}
+  .bnav button{position:relative;z-index:1;min-height:50px;padding:6px 0!important;font-size:10.5px}
+  .bnav .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/5);border-radius:16px;background:var(--accent-soft);transition:transform .32s cubic-bezier(.3,1.3,.5,1)}
+  body.navhide .bnav{transform:translateY(130%)}
+  .mfab{display:flex;align-items:center;justify-content:center;gap:8px;position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));height:58px;min-width:58px;padding:0 20px;border:0;border-radius:20px;background:var(--accent);color:#fff;font-weight:700;font-size:26px;line-height:1;box-shadow:0 10px 24px rgba(37,99,235,.45);z-index:31;transition:bottom .25s,padding .25s,transform .12s}
+  .mfab span{font-size:14px}.mfab:active{transform:scale(.93)}
+  body.navhide .mfab{bottom:calc(20px + env(safe-area-inset-bottom));padding:0}
+  body.navhide .mfab span{display:none}
+  .shade{display:block;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:40;opacity:0;visibility:hidden;transition:.25s}
+  .sheet{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:24px 24px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom));transform:translateY(100%);visibility:hidden;transition:.3s cubic-bezier(.2,.8,.2,1)}
+  .sheet button{border:1px solid var(--line);background:var(--bg);border-radius:16px;padding:14px 4px;min-height:76px;display:grid;gap:6px;justify-items:center;font-size:12px;font-weight:600}
+  .sheet button.on{border-color:var(--accent);color:var(--accent)}
+  .sheet .keluar{grid-column:1/-1;min-height:48px;color:#b91c1c}
+  body.more .shade{opacity:1;visibility:visible}body.more .sheet{transform:none;visibility:visible}
+  dialog[open]{width:100%;max-width:100%;max-height:92dvh;margin:auto 0 0;border-radius:22px 22px 0 0;animation:up .3s cubic-bezier(.2,.8,.2,1)}
+  .dh{position:sticky;top:0;background:#fff;z-index:2}
+  .df{position:sticky;bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .df .btn.pri{flex:1;justify-content:center}
+  #tDetail{min-height:110px!important;height:110px}
+  .toast{bottom:calc(158px + env(safe-area-inset-bottom));width:max-content}
+}
+@keyframes inR{from{opacity:0;transform:translateX(36px)}}
+@keyframes inL{from{opacity:0;transform:translateX(-36px)}}
+@keyframes up{from{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media print{.mfab,.sheet,.shade,.pbar{display:none!important}}
 </style>
+</head>
+<body>
+<div id="root"><div class="splash" role="status"><div class="box3"><i></i><i></i><i></i></div><b>Task Management Warehouse</b><span>Memuat data…</span></div></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-</head>
-<body>
-<div id="root"></div>
+
 <dialog id="dlg"></dialog>
 
 <script>
@@ -2488,7 +2539,7 @@ function openTaskEditor(existing) {
         </div>
       </div>
       <div class="df">
-        <button type="submit" class="btn pri">Simpan</button>
+        <button type="submit" class="btn pri">${isNew ? "Simpan & release" : "Simpan"}</button>
       </div>
     </form>
   `;
@@ -2531,14 +2582,25 @@ function openTaskEditor(existing) {
       createdBy: existing?.createdBy || currentUser.id
     };
 
-    if (isNew) state.tasks.unshift(taskObj);
+    if (isNew) {
+      // auto release untuk task baru
+      Object.assign(taskObj, { rel: "Released", relAt: new Date().toISOString(), relBy: currentUser.name, approval: null });
+      addLog(taskObj, "Task dirilis otomatis");
+      state.tasks.unshift(taskObj);
+    }
     else state.tasks = state.tasks.map(x => x.id === existing.id ? taskObj : x);
 
     saveState();
 
     dlg.close();
-    toast("Pekerjaan tersimpan.");
+    toast(isNew ? "Task tersimpan dan dirilis." : "Pekerjaan tersimpan.");
     render();
+    if (isNew) notifyBox(taskObj);
+    else {
+      // edit: status rilis tetap
+      const old = state.tasks.find(x => x.id === existing.id);
+      if (old && existing.rel) { Object.assign(old, { rel: existing.rel, relAt: existing.relAt, relBy: existing.relBy, apprAt: existing.apprAt, apprBy: existing.apprBy }); saveState(); render(); }
+    }
   };
 }
 
@@ -2575,6 +2637,74 @@ render = function () {
   }
 };
 let _autoRan = false;
+
+/* ===== MOBILE UI ===== */
+const SPLASH = '<div class="splash" role="status"><div class="box3"><i></i><i></i><i></i></div><b>Task Management Warehouse</b><span>Memuat data…</span></div>';
+const _origLogin = renderLogin;
+renderLogin = function () {
+  document.querySelectorAll(".mfab,.sheet,.shade").forEach(e => e.remove());
+  document.body.classList.remove("more", "navhide");
+  _lastView = null;
+  if (_fbReady && (!_authReady || (_fbUser && !_cloudLoaded))) document.getElementById("root").innerHTML = SPLASH;
+  else _origLogin();
+};
+let _lastView = null, _navPos = 0;
+const MAIN_NAV = [["dash", "Beranda"], ["tasks", "Task"], ["job", "Pekerjaan"], ["board", "Board"]];
+const FAB_ACT = { job: ["Pekerjaan", "btnOpenDraft"], team: ["Anggota", "btnAddMember"], jobdesc: ["Jobdesc", "btnAddJobdesc"] };
+function goView(v) {
+  document.body.classList.remove("more", "navhide");
+  view = v; render();
+}
+function mobileUI() {
+  const changed = _lastView !== view;
+  const order = NAV.filter(n => n.id).map(n => n.id);
+  const nav = document.querySelector(".bnav");
+  const idx = MAIN_NAV.findIndex(n => n[0] === view), pos = idx < 0 ? 4 : idx;
+  const btn = (id, label, icon, on) => `<button type="button" data-m="${id}" class="${on ? "on" : ""}" ${on ? 'aria-current="page"' : ""}>${icon}<span>${label}</span></button>`;
+  nav.innerHTML = `<i class="ind" style="transform:translateX(${_navPos * 100}%)"></i>` +
+    MAIN_NAV.map((n, i) => btn(n[0], n[1], ico(NAV.find(x => x.id === n[0]).icon, 20), i === pos)).join("") +
+    btn("more", "Lainnya", ico("dash", 20), pos === 4);
+  const ind = nav.querySelector(".ind");
+  ind.getBoundingClientRect();
+  ind.style.transform = `translateX(${pos * 100}%)`;
+  _navPos = pos;
+
+  document.querySelectorAll(".mfab,.sheet,.shade").forEach(e => e.remove());
+  const act = FAB_ACT[view], target = act && document.getElementById(act[1]);
+  if (!["form", "notif"].includes(view) && (!act || target)) {
+    const label = act ? act[0] : "Task";
+    document.body.insertAdjacentHTML("beforeend", `<button type="button" class="mfab" aria-label="Tambah ${label}">+<span>${label}</span></button>`);
+    document.querySelector(".mfab").onclick = () => act ? document.getElementById(act[1]).click() : openTaskEditor();
+  }
+  const rest = NAV.filter(n => n.id && !MAIN_NAV.some(m => m[0] === n.id));
+  document.body.insertAdjacentHTML("beforeend", `<div class="shade"></div><div class="sheet">${rest.map(n => btn(n.id, esc(n.label), ico(n.icon, 22), n.id === view)).join("")}<button type="button" class="keluar">Keluar</button></div>`);
+  document.querySelector(".shade").onclick = () => document.body.classList.remove("more");
+  document.querySelector(".sheet .keluar").onclick = () => { document.body.classList.remove("more"); document.getElementById("btnLogout").click(); };
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    if (b.dataset.m === "more") document.body.classList.toggle("more");
+    else goView(b.dataset.m);
+  });
+
+  if (changed) {
+    document.body.classList.remove("more", "navhide");
+    if (_lastView !== null) {
+      document.querySelector("main").classList.add(order.indexOf(view) > order.indexOf(_lastView) ? "in-r" : "in-l");
+      const bar = document.querySelector(".pbar") || document.body.appendChild(Object.assign(document.createElement("div"), { className: "pbar" }));
+      bar.classList.remove("run"); bar.getBoundingClientRect(); bar.classList.add("run");
+      window.scrollTo(0, 0);
+    }
+    _lastView = view;
+  }
+}
+let _lastY = 0;
+window.addEventListener("scroll", () => {
+  const y = window.scrollY;
+  if (Math.abs(y - _lastY) < 8) return;
+  document.body.classList.toggle("navhide", y > _lastY && y > 80);
+  _lastY = y;
+}, { passive: true });
+const _baseRender = render;
+render = function () { _baseRender(); if (currentUser) mobileUI(); };
 
 try { Object.assign(REMINDER_CONFIG, JSON.parse(localStorage.getItem("cw_wa_cfg") || "{}")); } catch (e) {}
 startCloudSync();
