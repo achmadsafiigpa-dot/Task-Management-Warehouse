@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Task Management Warehouse</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%231d4ed8%22/%3E%3Cpath%20d%3D%22M10%2027%2032%2012l22%2015v25H10z%22%20fill%3D%22%23fff%22/%3E%3Crect%20x%3D%2219%22%20y%3D%2230%22%20width%3D%2226%22%20height%3D%2222%22%20rx%3D%222%22%20fill%3D%22%23111c36%22/%3E%3Cpath%20d%3D%22m24%2041%206%206%2011-11%22%20fill%3D%22none%22%20stroke%3D%22%234ade80%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/png;base64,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">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap">
 <meta name="theme-color" content="#2563eb">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -369,6 +371,35 @@ header.top{position:static;background:transparent;border:0;backdrop-filter:none;
 @keyframes up{from{transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 @media print{.mfab,.sheet,.shade,.pbar{display:none!important}}
+/* ===== STRUKTUR ORGANISASI ===== */
+.orgwrap{overflow-x:auto}
+.orgwrap ul{list-style:none;margin:0;padding:24px 0 0;display:flex;justify-content:center;position:relative}
+.orgwrap>ul{padding-top:0;width:max-content;min-width:100%}
+.orgwrap li{display:flex;flex-direction:column;align-items:center;padding:0 8px;position:relative}
+.orgwrap li li{padding-top:18px}
+.orgwrap li li::before{content:"";position:absolute;top:0;left:0;right:0;border-top:2px solid #bfdbfe}
+.orgwrap li li:first-child::before{left:50%}.orgwrap li li:last-child::before{right:50%}
+.orgwrap li li:only-child::before{display:none}
+.orgwrap li li::after{content:"";position:absolute;top:0;height:18px;left:50%;border-left:2px solid #bfdbfe}
+.orgwrap li>ul::before{content:"";position:absolute;top:0;height:24px;left:50%;border-left:2px solid #bfdbfe}
+.onode{width:190px;border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:14px;background:#fff;padding:12px;text-align:center;display:grid;gap:8px;justify-items:center}
+.oav{width:42px;height:42px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:800}
+.oinfo b,.oinfo span,.oinfo small{display:block}.oinfo span{color:var(--accent);font-size:12px;font-weight:600}.oinfo small{color:var(--mute)}
+.oact{display:flex;gap:6px}
+@media(min-width:861px){
+  .orgwrap ul.leaf{flex-direction:column;align-items:center;padding-top:6px}
+  .orgwrap ul.leaf::before,.orgwrap ul.leaf>li::before{display:none}
+  .orgwrap ul.leaf>li::after{height:18px}
+}
+@media(max-width:860px){
+  .orgwrap{padding:12px!important}
+  .orgwrap ul,.orgwrap>ul{display:block;width:auto;min-width:0;padding:0}
+  .orgwrap ul ul{margin-left:10px;padding-left:12px;border-left:2px solid #bfdbfe}
+  .orgwrap li{display:block;padding:10px 0 0}
+  .orgwrap li::before,.orgwrap li::after,.orgwrap ul::before{display:none}
+  .onode{width:auto;grid-template-columns:42px 1fr;text-align:left;justify-items:start;align-items:center}
+  .oact{grid-column:1/-1}
+}
 </style>
 </head>
 <body>
@@ -588,7 +619,8 @@ function loadState() {
         })),
         jobdescs: Array.isArray(p.jobdescs) && p.jobdescs.length ? p.jobdescs : structuredClone(SEED.jobdescs),
         notifLogs: Array.isArray(p.notifLogs) ? p.notifLogs : [],
-        notifiedKeys: Array.isArray(p.notifiedKeys) ? p.notifiedKeys : []
+        notifiedKeys: Array.isArray(p.notifiedKeys) ? p.notifiedKeys : [],
+        org: Array.isArray(p.org) ? p.org : []
       };
     }
   } catch (e) {}
@@ -990,7 +1022,9 @@ function renderLogin() {
 /* ============================================================
    IKON, NAVIGASI, STATUS BAR
    ============================================================ */
+const LOGO = document.querySelector('link[rel="icon"]').href;
 const ICX = {
+  org: '<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/>',
   dash: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
   mlog: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/>',
   job: '<line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/>',
@@ -1020,6 +1054,7 @@ const NAV = [
   { grp: "Data" },
   { id: "jobdesc", label: "Jobdesc Rutin", icon: "clip" },
   { id: "team", label: "Tim & Jabatan", icon: "users" },
+  { id: "org", label: "Struktur Organisasi", icon: "org" },
   { id: "notif", label: "Reminder WA", icon: "chat" }
 ];
 const MON = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -1057,13 +1092,14 @@ function render() {
   else if (view === "jobdesc") bodyHtml = renderJobdesc();
   else if (view === "team") bodyHtml = renderTeam();
   else if (view === "notif") bodyHtml = renderNotifications();
+  else if (view === "org") bodyHtml = renderOrg();
 
   const items = NAV.filter(n => n.id);
   document.getElementById("root").innerHTML = `
     <div class="layout">
       <aside class="side">
         <div class="logo">
-          <div class="lg1">${ico("check", 32)} TMW</div>
+          <div class="lg1"><img src="${LOGO}" alt="" width="36" height="36"> TMW</div>
           <div class="gname">Task Management Warehouse</div>
         </div>
 
@@ -1690,6 +1726,7 @@ function draftGrid() {
       <span style="flex:1"></span><button class="btn" id="drClose">Tutup</button><button class="btn pri" id="drSave">Simpan semua</button></div></div>`;
 }
 function renderJobs() {
+  if (DR.open && jf.task) DR.task = jf.task; // pilihan atas selalu mengikuti filter bawah
   const items = jobItems();
   const sel = jf.task ? baseTasks().find(t => t.id === jf.task) : null;
   const tl = baseTasks().slice().sort((a, b) => b.no - a.no);
@@ -1799,7 +1836,7 @@ function bindJobEvents() {
     t.jobs = jobsOf(t).filter(x => x.id !== c); addLog(t, `Pekerjaan "${j.poin}" dihapus`); syncTaskStatus(t); saveState(); render();
   }; });
   if (!DR.open) return;
-  document.getElementById("drTask").onchange = e => { DR.task = e.target.value; render(); };
+  document.getElementById("drTask").onchange = e => { DR.task = jf.task = e.target.value; render(); };
   document.querySelectorAll("[data-dr]").forEach(el => {
     const [i, k] = el.getAttribute("data-dr").split(".");
     el.oninput = el.onchange = () => { DR.rows[+i][k] = el.value; };
@@ -2605,9 +2642,91 @@ function openTaskEditor(existing) {
 }
 
 /* ============================================================
+   STRUKTUR ORGANISASI
+   ============================================================ */
+const orgList = () => Array.isArray(state.org) ? state.org : (state.org = []);
+const orgCanEdit = () => currentUser.role === "admin";
+
+function orgTree(parent, seen = new Set()) {
+  const ids = new Set(orgList().map(n => n.id));
+  const kids = orgList().filter(n => (ids.has(n.parent) ? n.parent : "") === parent && !seen.has(n.id));
+  if (!kids.length) return "";
+  const leaf = parent && kids.every(k => !orgList().some(n => n.parent === k.id));
+  return `<ul class="${leaf ? "leaf" : ""}">${kids.map(n => {
+    seen.add(n.id);
+    return `<li><div class="onode">
+      <div class="oav">${esc(initials(n.name || "?"))}</div>
+      <div class="oinfo"><b>${esc(n.name || "(kosong)")}</b><span>${esc(n.jabatan || "")}</span>${n.area ? `<small>${esc(n.area)}</small>` : ""}</div>
+      ${orgCanEdit() ? `<div class="oact"><button class="btn sm" data-oedit="${esc(n.id)}">Ubah</button><button class="btn sm" data-oadd="${esc(n.id)}">+ Bawahan</button></div>` : ""}
+    </div>${orgTree(n.id, seen)}</li>`;
+  }).join("")}</ul>`;
+}
+
+function renderOrg() {
+  const has = orgList().length;
+  return `${pgHead("Struktur Organisasi", `${has} posisi`, orgCanEdit() ? `<button class="btn pri" id="btnAddOrg">+ Tambah Posisi</button>` : "")}
+    <div class="card pad orgwrap">${has ? orgTree("") : `<div class="empty">Struktur belum diisi.${orgCanEdit() ? `<br><br><button class="btn pri" id="btnOrgFill">Isi otomatis dari Tim &amp; Jabatan</button>` : ""}</div>`}</div>`;
+}
+
+function orgFill() {
+  const rank = u => { const i = JABATAN_LIST.indexOf(u.jabatan); return i < 0 ? 99 : i; };
+  const done = [];
+  state.users.filter(u => u.name !== "Administrator").sort((a, b) => rank(a) - rank(b)).forEach(u => {
+    const above = done.filter(d => d.r < Math.min(rank(u), 3)).reverse();
+    const boss = above.find(d => d.area === u.area) || above.find(d => d.r === 0) || done[0];
+    done.push({ id: "o-" + u.id, name: u.name, jabatan: u.jabatan, area: u.area || "", parent: boss ? boss.id : "", r: rank(u) });
+  });
+  state.org = done.map(({ r, ...n }) => n);
+  saveState(); render();
+}
+
+function openOrgModal(node, parent = "") {
+  const dlg = document.getElementById("dlg");
+  const banned = new Set(node ? [node.id] : []);
+  for (let grew = true; grew;) { grew = false; orgList().forEach(n => { if (banned.has(n.parent) && !banned.has(n.id)) { banned.add(n.id); grew = true; } }); }
+  const boss = node ? node.parent : parent;
+  dlg.innerHTML = `<div class="dh"><h3>${node ? "Ubah posisi" : "Tambah posisi"}</h3><button class="btn sm" id="closeDlg">Tutup</button></div>
+    <form id="orgForm"><div class="db f">
+      <div><label class="fl">Nama</label><input id="oName" list="dlOrgName" value="${esc(node?.name || "")}" required></div>
+      <div><label class="fl">Jabatan</label><input id="oJab" list="dlOrgJab" value="${esc(node?.jabatan || "")}" required></div>
+      <div><label class="fl">Area</label><select id="oArea"><option value="">-</option>${AREAS.map(a => `<option ${a === node?.area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select></div>
+      <div><label class="fl">Atasan</label><select id="oParent"><option value="">Tidak ada (paling atas)</option>${orgList().filter(n => !banned.has(n.id)).map(n => `<option value="${esc(n.id)}" ${n.id === boss ? "selected" : ""}>${esc(n.name)} (${esc(n.jabatan)})</option>`).join("")}</select></div>
+      <datalist id="dlOrgName">${state.users.map(u => `<option value="${esc(u.name)}">`).join("")}</datalist>
+      <datalist id="dlOrgJab">${JABATAN_LIST.map(j => `<option value="${esc(j)}">`).join("")}</datalist>
+    </div><div class="df">${node ? `<button type="button" class="btn danger" id="oDel">Hapus</button>` : ""}<button type="submit" class="btn pri">Simpan</button></div></form>`;
+  dlg.showModal();
+  const val = id => document.getElementById(id).value.trim();
+  const done = msg => { saveState(); dlg.close(); toast(msg); render(); };
+  document.getElementById("closeDlg").onclick = () => dlg.close();
+  document.getElementById("orgForm").onsubmit = e => {
+    e.preventDefault();
+    const data = { name: val("oName"), jabatan: val("oJab"), area: val("oArea"), parent: val("oParent") };
+    const cur = node && orgList().find(n => n.id === node.id);
+    if (cur) Object.assign(cur, data); else orgList().push({ id: "o-" + Date.now(), ...data });
+    done("Posisi disimpan.");
+  };
+  if (node) document.getElementById("oDel").onclick = () => {
+    if (!confirm(`Hapus ${node.name}? Bawahannya akan pindah ke atasan posisi ini.`)) return;
+    state.org = orgList().filter(n => n.id !== node.id).map(n => n.parent === node.id ? { ...n, parent: node.parent } : n);
+    done("Posisi dihapus.");
+  };
+}
+
+function bindOrgEvents() {
+  const w = document.querySelector(".orgwrap");
+  w.scrollLeft = (w.scrollWidth - w.clientWidth) / 2;
+  if (!orgCanEdit()) return;
+  const on = (id, fn) => { const e = document.getElementById(id); if (e) e.onclick = fn; };
+  on("btnAddOrg", () => openOrgModal(null));
+  on("btnOrgFill", orgFill);
+  document.querySelectorAll("[data-oedit]").forEach(b => b.onclick = () => openOrgModal(orgList().find(n => n.id === b.dataset.oedit)));
+  document.querySelectorAll("[data-oadd]").forEach(b => b.onclick = () => openOrgModal(null, b.dataset.oadd));
+}
+
+/* ============================================================
    INISIALISASI
    ============================================================ */
-const TILE_ICON = { dash: "dash", tasks: "mlog", job: "job", form: "form", board: "board", plan: "cal", jobdesc: "clip", team: "users", notif: "chat" };
+const TILE_ICON = { dash: "dash", tasks: "mlog", job: "job", form: "form", board: "board", plan: "cal", jobdesc: "clip", team: "users", notif: "chat", org: "org" };
 const _origRender = render;
 render = function () {
   _origRender();
@@ -2629,6 +2748,7 @@ render = function () {
   else if (view === "jobdesc") bindJobdescEvents();
   else if (view === "team") bindTeamEvents();
   else if (view === "notif") bindNotifEvents();
+  else if (view === "org") bindOrgEvents();
   if (currentUser.role === "admin" && !_autoRan) {
     _autoRan = true;
     if (REMINDER_CONFIG.autoDaily && REMINDER_CONFIG.webhookUrl) {
@@ -2650,7 +2770,7 @@ renderLogin = function () {
 };
 let _lastView = null, _navPos = 0;
 const MAIN_NAV = [["dash", "Beranda"], ["tasks", "Task"], ["job", "Pekerjaan"], ["board", "Board"]];
-const FAB_ACT = { job: ["Pekerjaan", "btnOpenDraft"], team: ["Anggota", "btnAddMember"], jobdesc: ["Jobdesc", "btnAddJobdesc"] };
+const FAB_ACT = { job: ["Pekerjaan", "btnOpenDraft"], team: ["Anggota", "btnAddMember"], jobdesc: ["Jobdesc", "btnAddJobdesc"], org: ["Posisi", "btnAddOrg"] };
 function goView(v) {
   document.body.classList.remove("more", "navhide");
   view = v; render();
